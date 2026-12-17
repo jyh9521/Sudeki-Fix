@@ -1,0 +1,26 @@
+# Build SudekiFix (x86 dinput8.dll proxy) with MSVC Build Tools.
+#   powershell -ExecutionPolicy Bypass -File tools/build.ps1
+param([string]$Out = "build")
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+$output = [IO.Path]::GetFullPath((Join-Path $root $Out))
+New-Item -ItemType Directory -Force -Path $output | Out-Null
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+$vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+if (-not $vs) { throw "MSVC x86 build tools not found" }
+$vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars32.bat'
+$src = "$root\src\main.cpp $root\src\util.cpp $root\src\display.cpp $root\src\mods.cpp"
+$build = @"
+@echo off
+call "$vcvars" >nul
+if errorlevel 1 exit /b 1
+cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /LD /utf-8 /Brepro /DUNICODE /D_UNICODE $src /Fo"$output\\" /link /DEF:"$root\src\dinput8.def" /OUT:"$output\dinput8.dll" /MAP:"$output\dinput8.map" /INCREMENTAL:NO /Brepro user32.lib
+if errorlevel 1 exit /b 1
+cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro "$root\tests\host.cpp" /Fo"$output\\" /link /OUT:"$output\host.exe" /INCREMENTAL:NO /Brepro
+exit /b %errorlevel%
+"@
+[IO.File]::WriteAllText((Join-Path $output 'compile.cmd'), $build, [Text.Encoding]::ASCII)
+Push-Location $output
+try { & $env:ComSpec /d /c (Join-Path $output 'compile.cmd'); if ($LASTEXITCODE -ne 0) { throw "MSVC failed: $LASTEXITCODE" } }
+finally { Pop-Location }
+Write-Output "BUILD PASS: dinput8.dll + host.exe (x86); game not launched"

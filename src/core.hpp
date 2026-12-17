@@ -1,0 +1,60 @@
+#pragma once
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+
+#include <string>
+#include <vector>
+
+#include "../include/sudekifix_api.h"
+
+#define SUDEKIFIX_VERSION "0.1.0"
+
+namespace sfx {
+
+// ------------------------------------------------------------------ config
+struct Config {
+    // [Display]
+    int mode = 1;          // 0 fullscreen, 1 borderless, 2 windowed
+    int width = 0;         // 0: desktop size
+    int height = 0;
+    int vsync = 1;
+    int fps_limit = 60;    // 0: off. The game misbehaves above 60.
+    // [Graphics]
+    int anti_aliasing = 4; // MSAA samples, 0/2/4/8; the game checks support
+    int anisotropy = 16;   // 0: leave the game's filtering alone
+    // [Audio]
+    int relax_audio_cap = 1;
+    // [Mods]
+    int mods = 1;
+    // [Debug]
+    int log = 1;
+};
+
+extern Config g_cfg;
+extern std::wstring g_game_dir;   // trailing backslash
+extern std::wstring g_fix_dir;    // <game>\SudekiFix\ (trailing backslash)
+
+void LoadConfig();
+void Log(const char* fmt, ...);
+
+// ------------------------------------------------------------------- hooks
+void* HookImport(HMODULE module, const char* dll, const char* function, void* replacement);
+void* HookVtable(void* object, int index, void* replacement);
+bool BytesMatch(uintptr_t address, const void* bytes, size_t size);
+
+// ---------------------------------------------------------------- features
+bool CheckGameVersion();
+void InstallDisplay();
+void InstallVfs();
+void LoadModPlugins();
+void RunFrameCallbacks(struct IDirect3DDevice9* device);
+void AddFrameCallback(SudekiFixFrameCallback cb, void* user);
+void OnRenderWindow();
+
+// ------------------------------------------------------------------ util
+std::wstring Widen(const char* s);
+std::string Narrow(const std::wstring& s);
+std::wstring Lower(std::wstring s);
+
+}  // namespace sfx
