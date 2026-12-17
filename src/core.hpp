@@ -8,7 +8,7 @@
 
 #include "../include/sudekifix_api.h"
 
-#define SUDEKIFIX_VERSION "0.1.0"
+#define SUDEKIFIX_VERSION "0.1.1"
 
 namespace sfx {
 
@@ -42,6 +42,7 @@ void Log(const char* fmt, ...);
 void* HookImport(HMODULE module, const char* dll, const char* function, void* replacement);
 void* HookVtable(void* object, int index, void* replacement);
 bool BytesMatch(uintptr_t address, const void* bytes, size_t size);
+uintptr_t GameAddr(uintptr_t preferred_va);  // rebase a game.hpp address (ASLR)
 
 // ---------------------------------------------------------------- features
 bool CheckGameVersion();

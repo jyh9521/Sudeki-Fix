@@ -33,3 +33,8 @@
 
 - 宽屏视野：PCGamingWiki 记录原版为 Vert-。需要找到投影矩阵与 UI 的 640×480 虚拟坐标，再改成 Hor+ 与 UI 居中保比例。
 - 鼠标坐标：渲染分辨率与窗口尺寸不同时，菜单鼠标位置可能需要换算。
+
+## ASLR
+
+SUDEKI.exe 的 DllCharacteristics 是 0x8140（含 DYNAMIC_BASE），并带 .reloc，Windows 会把它加载到随机基址。本文与 `src/game.hpp` 的地址都按首选基址 0x400000 记录，运行时一律经 `GameAddr()` 换算；`kSignatures` 里被重定位的 imm32 由 `reloc` 字段标出，核对时按实际基址修正。0.1.0 没处理这一点，特征核对总是失败，所有游戏补丁都没生效。
+

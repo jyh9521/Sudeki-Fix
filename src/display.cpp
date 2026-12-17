@@ -17,7 +17,7 @@ namespace sfx {
 namespace {
 
 template <typename T>
-T& At(uintptr_t address) { return *reinterpret_cast<T*>(address); }
+T& At(uintptr_t address) { return *reinterpret_cast<T*>(GameAddr(address)); }
 
 struct Target {
     int width = 640, height = 480, refresh = 60;

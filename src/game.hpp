@@ -5,6 +5,11 @@
 
 namespace sfx::game {
 
+// Preferred image base. SUDEKI.exe is linked with /DYNAMICBASE and keeps its
+// .reloc section, so ASLR loads it at a random base. Every address in this
+// file is a preferred-base VA: pass it through sfx::GameAddr() before use.
+constexpr uintptr_t kImageBase = 0x400000;
+
 // Video options block filled from PlayerOptions.xml / command line (0x68c5d0)
 // and copied to 0x74ec98 by the renderer init (0x5dc9d0).
 constexpr uintptr_t kOptFlags = 0x74e670;    // bit 0x100000: full screen
@@ -25,12 +30,13 @@ struct Signature {
     uintptr_t address;
     unsigned char bytes[8];
     size_t size;
+    size_t reloc;  // offset of an absolute imm32 the loader relocates; 0: none
 };
 constexpr Signature kSignatures[] = {
-    {0x68c7dd, {0x68, 0x8c, 0x23, 0x6c, 0x00}, 5},        // push "Resolution"
-    {0x68da62, {0xff, 0x15, 0x20, 0xa2, 0x69, 0x00}, 6},  // call CreateWindowExA
-    {0x5dca2f, {0xff, 0x15, 0xa0, 0xa2, 0x69, 0x00}, 6},  // call Direct3DCreate9
-    {0x68bcd4, {0x68, 0x1c, 0x22, 0x6c, 0x00}, 5},        // push "relax_audio_cap"
+    {0x68c7dd, {0x68, 0x8c, 0x23, 0x6c, 0x00}, 5, 1},     // push "Resolution"
+    {0x68da62, {0xff, 0x15, 0x20, 0xa2, 0x69, 0x00}, 6, 2},  // call CreateWindowExA
+    {0x5dca2f, {0xff, 0x15, 0xa0, 0xa2, 0x69, 0x00}, 6, 2},  // call Direct3DCreate9
+    {0x68bcd4, {0x68, 0x1c, 0x22, 0x6c, 0x00}, 5, 1},     // push "relax_audio_cap"
 };
 
 }  // namespace sfx::game

@@ -100,9 +100,25 @@ bool BytesMatch(uintptr_t address, const void* bytes, size_t size) {
     return memcmp(reinterpret_cast<void*>(address), bytes, size) == 0;
 }
 
+uintptr_t GameAddr(uintptr_t preferred_va) {
+    static const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    return preferred_va - game::kImageBase + base;
+}
+
 bool CheckGameVersion() {
+    const uintptr_t delta = GameAddr(game::kImageBase) - game::kImageBase;
+    Log("SUDEKI.exe loaded at %08X (preferred %08X)", (unsigned)GameAddr(game::kImageBase),
+        (unsigned)game::kImageBase);
     for (const auto& s : game::kSignatures) {
-        if (!BytesMatch(s.address, s.bytes, s.size)) {
+        unsigned char expect[sizeof(s.bytes)];
+        memcpy(expect, s.bytes, sizeof(expect));
+        if (s.reloc) {
+            uint32_t imm;
+            memcpy(&imm, expect + s.reloc, sizeof(imm));
+            imm += static_cast<uint32_t>(delta);
+            memcpy(expect + s.reloc, &imm, sizeof(imm));
+        }
+        if (!BytesMatch(GameAddr(s.address), expect, s.size)) {
             Log("unsupported SUDEKI.exe: signature mismatch at %08X; game patches disabled", (unsigned)s.address);
             return false;
         }
