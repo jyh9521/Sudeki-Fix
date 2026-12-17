@@ -75,7 +75,9 @@ BOOL WINAPI DllMain(HMODULE self, DWORD reason, LPVOID) {
 extern "C" HRESULT WINAPI Proxy_DirectInput8Create(HINSTANCE inst, DWORD ver, REFIID iid, LPVOID* out, LPUNKNOWN outer) {
     using Fn = HRESULT(WINAPI*)(HINSTANCE, DWORD, REFIID, LPVOID*, LPUNKNOWN);
     auto fn = reinterpret_cast<Fn>(Real("DirectInput8Create"));
-    return fn ? fn(inst, ver, iid, out, outer) : E_FAIL;
+    HRESULT hr = fn ? fn(inst, ver, iid, out, outer) : E_FAIL;
+    if (g_active && SUCCEEDED(hr) && out && !outer) sfx::HookDirectInput(*out);
+    return hr;
 }
 
 extern "C" HRESULT WINAPI Proxy_DllCanUnloadNow() {

@@ -38,3 +38,8 @@
 
 SUDEKI.exe 的 DllCharacteristics 是 0x8140（含 DYNAMIC_BASE），并带 .reloc，Windows 会把它加载到随机基址。本文与 `src/game.hpp` 的地址都按首选基址 0x400000 记录，运行时一律经 `GameAddr()` 换算；`kSignatures` 里被重定位的 imm32 由 `reloc` 字段标出，核对时按实际基址修正。0.1.0 没处理这一点，特征核对总是失败，所有游戏补丁都没生效。
 
+
+## 按键映射
+
+游戏只通过 DirectInput 8 读键盘和鼠标：exe 里有 c_dfDIKeyboard（文件偏移 0x29d6fc）和 c_dfDIMouse（0x29d4f4）两个标准数据格式，不导入 GetAsyncKeyState、GetKeyState、GetKeyboardState，也不处理键盘窗口消息。游戏的动作表（`ac_CharacterAttackWeak` 等，0x6c037c 起）建在这之上。`src/input.cpp` 在代理的 `DirectInput8Create` 返回后挂 `IDirectInput8::CreateDevice`（虚表 3），再对系统键盘和鼠标挂 `GetDeviceState`（9）和 `GetDeviceData`（10）：即时状态按映射重建，缓冲事件改写 `dwOfs`，跨设备的事件转入另一设备的待发队列。`[KeyMap]` 为空时不挂任何钩子。映射核心在 `src/keymap.hpp`，由 `build\keymap_test.exe` 离线测试。
+

@@ -8,7 +8,7 @@
 
 #include "../include/sudekifix_api.h"
 
-#define SUDEKIFIX_VERSION "0.1.1"
+#define SUDEKIFIX_VERSION "0.2.0"
 
 namespace sfx {
 
@@ -52,6 +52,9 @@ void LoadModPlugins();
 void RunFrameCallbacks(struct IDirect3DDevice9* device);
 void AddFrameCallback(SudekiFixFrameCallback cb, void* user);
 void OnRenderWindow();
+void LoadKeyMap(const std::wstring& ini);
+bool KeyMapActive();
+void HookDirectInput(void* direct_input);
 
 // ------------------------------------------------------------------ util
 std::wstring Widen(const char* s);

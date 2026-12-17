@@ -1,0 +1,203 @@
+// Key remapping. SUDEKI.exe reads the keyboard and mouse only through
+// DirectInput 8 with the standard c_dfDIKeyboard / c_dfDIMouse formats (no
+// GetAsyncKeyState, no window key messages), and this DLL is the dinput8.dll
+// it loads. So the remap is applied where the game reads input: immediate
+// state (GetDeviceState) and buffered events (GetDeviceData). The game's own
+// action table is untouched; it simply sees the remapped keys.
+//
+// [KeyMap] in SudekiFix.ini: <physical key> = <key the game sees>.
+// A mouse button can stand in for a key and the other way round.
+#include "core.hpp"
+
+#define DIRECTINPUT_VERSION 0x0800
+#include <dinput.h>
+
+#include <map>
+#include <mutex>
+#include <vector>
+
+#include "keymap.hpp"
+
+namespace sfx {
+namespace {
+
+namespace km = keymap;
+
+constexpr GUID kSysKeyboard = {0x6F1D2B61, 0xD5A0, 0x11CF, {0xBF, 0xC7, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00}};
+constexpr GUID kSysMouse = {0x6F1D2B60, 0xD5A0, 0x11CF, {0xBF, 0xC7, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00}};
+constexpr DWORD kMouseButtonOfs = 12;  // FIELD_OFFSET(DIMOUSESTATE, rgbButtons)
+
+enum class Kind { Other, Keyboard, Mouse };
+
+using CreateDevice_t = HRESULT(STDMETHODCALLTYPE*)(IDirectInput8A*, REFGUID, IDirectInputDevice8A**, LPUNKNOWN);
+using GetDeviceState_t = HRESULT(STDMETHODCALLTYPE*)(IDirectInputDevice8A*, DWORD, LPVOID);
+using GetDeviceData_t = HRESULT(STDMETHODCALLTYPE*)(IDirectInputDevice8A*, DWORD, LPDIDEVICEOBJECTDATA, LPDWORD, DWORD);
+
+struct DeviceVtable {
+    GetDeviceState_t get_state = nullptr;
+    GetDeviceData_t get_data = nullptr;
+};
+
+struct Event {
+    DWORD ofs, data, time, seq;
+    UINT_PTR app;
+};
+
+km::Map g_map;
+std::mutex g_mutex;
+CreateDevice_t o_CreateDevice;
+std::map<void*, Kind> g_kinds;            // device -> kind
+std::map<void**, DeviceVtable> g_vtables; // a device class vtable -> originals
+uint8_t g_keys_raw[256];
+uint8_t g_buttons_raw[km::kMouseButtons];
+std::vector<Event> g_pending[2];          // events moved to [0] keyboard, [1] mouse
+
+Kind KindOf(void* dev) {
+    auto it = g_kinds.find(dev);
+    return it == g_kinds.end() ? Kind::Other : it->second;
+}
+
+// Only called from hooks installed after the vtable's entry was added.
+const DeviceVtable& VtableOf(void* dev) { return g_vtables.find(*reinterpret_cast<void***>(dev))->second; }
+
+HRESULT STDMETHODCALLTYPE HookGetDeviceState(IDirectInputDevice8A* dev, DWORD size, LPVOID data) {
+    HRESULT hr = VtableOf(dev).get_state(dev, size, data);
+    if (FAILED(hr) || !data) return hr;
+    std::lock_guard<std::mutex> lock(g_mutex);
+    Kind kind = KindOf(dev);
+    auto bytes = static_cast<uint8_t*>(data);
+    if (kind == Kind::Keyboard && size >= 256) {
+        memcpy(g_keys_raw, bytes, 256);
+        g_map.Apply(g_keys_raw, g_buttons_raw, bytes, nullptr);
+    } else if (kind == Kind::Mouse && size > kMouseButtonOfs) {
+        DWORD n = std::min<DWORD>(km::kMouseButtons, size - kMouseButtonOfs);
+        memcpy(g_buttons_raw, bytes + kMouseButtonOfs, n);
+        uint8_t out[km::kMouseButtons];
+        g_map.Apply(g_keys_raw, g_buttons_raw, nullptr, out);
+        memcpy(bytes + kMouseButtonOfs, out, n);
+    }
+    return hr;
+}
+
+// Physical code of a buffered event, or -1 for axes and unknown objects.
+int CodeOf(Kind kind, DWORD ofs) {
+    if (kind == Kind::Keyboard) return ofs < 256 ? static_cast<int>(ofs) : -1;
+    if (kind == Kind::Mouse && ofs >= kMouseButtonOfs && ofs < kMouseButtonOfs + km::kMouseButtons) {
+        return km::kMouseBase + static_cast<int>(ofs - kMouseButtonOfs);
+    }
+    return -1;
+}
+
+DWORD OfsOf(int code) { return km::IsMouse(code) ? kMouseButtonOfs + (code - km::kMouseBase) : static_cast<DWORD>(code); }
+
+void Store(BYTE* slot, DWORD stride, const Event& e) {
+    DIDEVICEOBJECTDATA d{};
+    d.dwOfs = e.ofs;
+    d.dwData = e.data;
+    d.dwTimeStamp = e.time;
+    d.dwSequence = e.seq;
+    d.uAppData = e.app;
+    memcpy(slot, &d, std::min<DWORD>(stride, sizeof(d)));
+}
+
+Event Load(const BYTE* slot, DWORD stride) {
+    DIDEVICEOBJECTDATA d{};
+    memcpy(&d, slot, std::min<DWORD>(stride, sizeof(d)));
+    return Event{d.dwOfs, d.dwData, d.dwTimeStamp, d.dwSequence, d.uAppData};
+}
+
+HRESULT STDMETHODCALLTYPE HookGetDeviceData(IDirectInputDevice8A* dev, DWORD stride, LPDIDEVICEOBJECTDATA out,
+                                            LPDWORD inout, DWORD flags) {
+    const DeviceVtable& vt = VtableOf(dev);
+    Kind kind = KindOf(dev);
+    if (kind == Kind::Other || !out || !inout || stride < 16) return vt.get_data(dev, stride, out, inout, flags);
+
+    std::lock_guard<std::mutex> lock(g_mutex);
+    auto base = reinterpret_cast<BYTE*>(out);
+    const DWORD capacity = *inout;
+    std::vector<Event>& mine = g_pending[kind == Kind::Mouse ? 1 : 0];
+    DWORD n = 0;
+    while (n < capacity && n < mine.size()) {
+        Store(base + n * stride, stride, mine[n]);
+        ++n;
+    }
+    if (!(flags & DIGDD_PEEK)) mine.erase(mine.begin(), mine.begin() + n);
+
+    DWORD got = capacity - n;
+    HRESULT hr = vt.get_data(dev, stride, reinterpret_cast<LPDIDEVICEOBJECTDATA>(base + n * stride), &got, flags);
+    if (FAILED(hr)) {
+        *inout = n;
+        return n ? DI_OK : hr;
+    }
+    for (DWORD i = 0; i < got; ++i) {
+        Event e = Load(base + (n + i) * stride, stride);
+        int src = CodeOf(kind, e.ofs);
+        if (src >= 0) {
+            uint8_t pressed = (e.data & 0x80) ? 0x80 : 0;
+            if (src < km::kMouseBase) g_keys_raw[src] = pressed;
+            else g_buttons_raw[src - km::kMouseBase] = pressed;
+            int t = g_map.target[src];
+            if (t == km::kNone) continue;  // key disabled
+            e.ofs = OfsOf(t);
+            bool other_device = km::IsMouse(t) != (kind == Kind::Mouse);
+            if (other_device) {
+                if (!(flags & DIGDD_PEEK)) g_pending[km::IsMouse(t) ? 1 : 0].push_back(e);
+                continue;
+            }
+        }
+        Store(base + n * stride, stride, e);
+        ++n;
+    }
+    *inout = n;
+    return hr;
+}
+
+HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirectInput8A* di, REFGUID guid, IDirectInputDevice8A** dev, LPUNKNOWN outer) {
+    HRESULT hr = o_CreateDevice(di, guid, dev, outer);
+    if (FAILED(hr) || !dev || !*dev) return hr;
+    Kind kind = IsEqualGUID(guid, kSysKeyboard) ? Kind::Keyboard : IsEqualGUID(guid, kSysMouse) ? Kind::Mouse : Kind::Other;
+    if (kind == Kind::Other) return hr;
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_kinds[*dev] = kind;
+    void** vtable = *reinterpret_cast<void***>(*dev);
+    if (!g_vtables.count(vtable)) {
+        DeviceVtable vt;
+        vt.get_state = reinterpret_cast<GetDeviceState_t>(HookVtable(*dev, 9, reinterpret_cast<void*>(&HookGetDeviceState)));
+        vt.get_data = reinterpret_cast<GetDeviceData_t>(HookVtable(*dev, 10, reinterpret_cast<void*>(&HookGetDeviceData)));
+        g_vtables[vtable] = vt;
+    }
+    Log("input: %s device hooked", kind == Kind::Keyboard ? "keyboard" : "mouse");
+    return hr;
+}
+
+}  // namespace
+
+void LoadKeyMap(const std::wstring& ini) {
+    g_map.Reset();
+    std::vector<wchar_t> buf(32768);
+    DWORD len = GetPrivateProfileSectionW(L"KeyMap", buf.data(), static_cast<DWORD>(buf.size()), ini.c_str());
+    for (const wchar_t* p = buf.data(); p < buf.data() + len && *p; p += wcslen(p) + 1) {
+        std::string line = Narrow(p);
+        size_t eq = line.find('=');
+        if (line.empty() || line[0] == ';' || eq == std::string::npos) continue;
+        int from = km::Parse(line.substr(0, eq));
+        int to = km::Parse(line.substr(eq + 1));
+        if (from < 0 || to == -2) {
+            Log("keymap: ignored \"%s\" (unknown key name)", line.c_str());
+            continue;
+        }
+        g_map.Set(from, to);
+        Log("keymap: %s -> %s", km::Name(from), km::Name(to));
+    }
+}
+
+bool KeyMapActive() { return !g_map.Empty(); }
+
+void HookDirectInput(void* di) {
+    if (!di || g_map.Empty()) return;
+    void* previous = HookVtable(di, 3, reinterpret_cast<void*>(&HookCreateDevice));
+    if (previous != reinterpret_cast<void*>(&HookCreateDevice)) o_CreateDevice = reinterpret_cast<CreateDevice_t>(previous);
+    Log("input: DirectInput hooked, %d key mappings", g_map.count);
+}
+
+}  // namespace sfx

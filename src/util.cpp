@@ -91,6 +91,7 @@ void LoadConfig() {
     Log("config: mode=%d size=%dx%d vsync=%d fps=%d aa=%d aniso=%d relax_audio=%d mods=%d", g_cfg.mode,
         g_cfg.width, g_cfg.height, g_cfg.vsync, g_cfg.fps_limit, g_cfg.anti_aliasing, g_cfg.anisotropy,
         g_cfg.relax_audio_cap, g_cfg.mods);
+    LoadKeyMap(ini);
 }
 
 // -------------------------------------------------------------------- hooks
