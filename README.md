@@ -12,10 +12,11 @@
 | 各向异性过滤 | 最高 16×，按显卡能力取上限 |
 | 垂直同步与帧率上限 | 默认 60 帧，因为原版在高帧率下镜头和物理会出问题 |
 | 语音速度修复 | 相当于加了 `-relax_audio_cap` 启动参数 |
-| 按键映射 | 在 `SudekiFix.ini` 的 `[KeyMap]` 里写 `实际按键=游戏按键`，可以互换、禁用按键，鼠标键和键盘键也能互相映射 |
+| 游戏内设置 | 在游戏自带的 OPTIONS 菜单里直接改上面的选项和按键，见下文 |
+| 按键映射 | 在 OPTIONS 菜单里改，或在 `SudekiFix.ini` 的 `[KeyMap]` 里写 `实际按键=游戏按键`，可以互换、禁用按键，鼠标键和键盘键也能互相映射 |
 | 模组加载 | `SudekiFix\mods\<名称>\` 中的文件按原路径替换游戏文件；模组可以附带插件 DLL |
 
-计划中：在游戏自带的 OPTIONS 菜单里加入以上设置项；Hor+ 宽屏视野、UI 按原比例显示。
+计划中：Hor+ 宽屏视野、UI 按原比例显示。
 
 ## 安装
 
@@ -31,6 +32,17 @@ SudekiFix\mods\
 
 卸载：删除 `dinput8.dll` 和 `SudekiFix` 文件夹。
 
+## 游戏内设置
+
+打开游戏的 OPTIONS 菜单，选到最后一行 Mouse sensitivity 后继续按下，就进入 SudekiFix 的页面：先是 1 页画面设置，再是 3 页按键。在页面第一行按上可以回到前一页。
+
+- 左右键改数值。在按键页按左或右后，再按想用的新键；Esc 保留原来的键。新键原来的功能会换到旧键上。
+- Enter 确认并写进 `SudekiFix.ini`，Esc 放弃，F3 看说明，F4 把当前这类设置恢复默认。
+- 各向异性过滤、帧率上限和按键确认后立即生效；标有 (restart) 的项目下次启动游戏时生效。
+- 方向键、Enter、Esc、F3、F4 和 Windows 键用来操作菜单，不能选作新键。要改它们，请编辑 `SudekiFix.ini` 的 `[KeyMap]`。
+
+模组可以翻译这些页面：在模组文件夹放 `sudekifix_lang.ini`（UTF-16 LE，带 BOM），在 `[Menu]` 下写 `编号=译文`，编号见 [src/menu_text.hpp](src/menu_text.hpp)。
+
 ## 模组
 
 每个子文件夹是一个模组，里面的文件按游戏目录的结构摆放。例如 `mods\zh-CN\Fonts.baf` 会代替游戏的 `Fonts.baf`。`mod.ini` 可以设置启用、优先级和插件，见 `SudekiFix\mods\README.txt`。插件接口在 [include/sudekifix_api.h](include/sudekifix_api.h)。
@@ -44,6 +56,8 @@ SudekiFix\mods\
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools/build.ps1     # build\dinput8.dll 与自检程序
 build\host.exe build\dinput8.dll                             # 离线检查代理转发
+build\keymap_test.exe                                        # 离线检查按键映射
+build\menu_test.exe "<游戏目录>\SUDEKI.exe"                   # 离线检查游戏内设置页，不启动游戏
 powershell -ExecutionPolicy Bypass -File tools/package.ps1   # dist\SudekiFix-<版本>.zip
 ```
 

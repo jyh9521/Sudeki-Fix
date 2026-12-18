@@ -22,6 +22,20 @@ constexpr uint32_t kFlagFullScreen = 0x100000;
 // Set by the "-relax_audio_cap" command-line switch (0x68bce6).
 constexpr uintptr_t kRelaxAudioCap = 0x7c37e0;
 
+// Native options menu, class UILayerOptionsMenu (see docs/TECHNICAL.md).
+constexpr uintptr_t kOptionsVtable = 0x6d1cb4;
+constexpr uintptr_t kOptionsFillList = 0x51d9a0;   // stdcall(menu)
+constexpr uintptr_t kOptionsRefresh = 0x51e4a0;    // stdcall(menu)
+constexpr uintptr_t kListSelect = 0x57d3c0;        // thiscall(list, index)
+constexpr uintptr_t kWideAssign = 0x5b9fc0;        // edi = string, stack: const wchar_t*
+constexpr uintptr_t kPlaySound = 0x40b140;         // eax = name, esi = out, stack: sound manager
+constexpr uintptr_t kSoundManager = 0x808d1c;
+constexpr uintptr_t kSoundMute = 0x7c30ec;
+constexpr uintptr_t kSndTick = 0x6ca748;           // "ui_tick"
+constexpr uintptr_t kSndFail = 0x6c6894;           // "UIQuickmenuFail"
+constexpr uintptr_t kSndUp = 0x6c67dc;             // "UINavigateUp"
+constexpr uintptr_t kSndDown = 0x6c67fc;           // "UINavigateDown"
+
 // Window class the renderer creates (0x68d970).
 constexpr const char* kRenderWindowClass = "Render Window";
 
@@ -37,6 +51,15 @@ constexpr Signature kSignatures[] = {
     {0x68da62, {0xff, 0x15, 0x20, 0xa2, 0x69, 0x00}, 6, 2},  // call CreateWindowExA
     {0x5dca2f, {0xff, 0x15, 0xa0, 0xa2, 0x69, 0x00}, 6, 2},  // call Direct3DCreate9
     {0x68bcd4, {0x68, 0x1c, 0x22, 0x6c, 0x00}, 5, 1},     // push "relax_audio_cap"
+};
+// Only the in-game settings pages need these.
+constexpr Signature kMenuSignatures[] = {
+    {0x51d9a0, {0x83, 0xec, 0x40, 0x53, 0x55, 0x8b, 0x6c, 0x24}, 8, 0},
+    {0x51e4a0, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8, 0x83, 0xec}, 8, 0},
+    {0x57d3c0, {0x53, 0x55, 0x56, 0x8b, 0xf1, 0x8b, 0x96, 0xb4}, 8, 0},
+    {0x5b9fc0, {0x55, 0x8b, 0x6c, 0x24, 0x08, 0x85, 0xed, 0x0f}, 8, 0},
+    {0x40b140, {0xc7, 0x06, 0x00, 0x00, 0x00, 0x00, 0x85, 0xc0}, 8, 0},
+    {0x51d0a0, {0x53, 0x8b, 0xd9, 0x8b, 0x4c, 0x24, 0x08, 0x83}, 8, 0},
 };
 
 }  // namespace sfx::game

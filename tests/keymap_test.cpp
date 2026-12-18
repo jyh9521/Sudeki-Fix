@@ -43,7 +43,22 @@ int main() {
     CHECK(bo[0] == 0x80);       // left button from E
     CHECK(ko[0x12] == 0);
 
+    // Binding from the options menu swaps keys, so no game key is lost.
+    Map b;
+    b.Bind(Parse("W"), Parse("E"));
+    CHECK(b.PhysicalFor(Parse("W")) == Parse("E"));
+    CHECK(b.PhysicalFor(Parse("E")) == Parse("W"));
+    b.Bind(Parse("SPACE"), Parse("E"));
+    CHECK(b.PhysicalFor(Parse("SPACE")) == Parse("E"));
+    CHECK(b.PhysicalFor(Parse("W")) == Parse("SPACE"));
+    CHECK(b.PhysicalFor(Parse("E")) == Parse("W"));
+    b.Bind(Parse("W"), Parse("W"));
+    b.Bind(Parse("E"), Parse("E"));
+    b.Bind(Parse("SPACE"), Parse("SPACE"));
+    CHECK(b.Empty());
+    for (int i = 1; i < kCodes; ++i) CHECK(Parse(Name(i).c_str()) == i);
+
     if (g_failed) return 1;
-    printf("PASS keymap (%d mappings checked)\n", m.count);
+    printf("PASS keymap (%d mappings checked)\n", m.Count());
     return 0;
 }

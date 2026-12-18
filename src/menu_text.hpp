@@ -1,0 +1,73 @@
+// Texts of the SudekiFix pages in the options menu. A mod can translate them
+// with a file sudekifix_lang.ini in its folder (UTF-16 LE with BOM), section
+// [Menu], using these ids as keys. The game's font must have the glyphs.
+#pragma once
+
+namespace sfx {
+
+struct MenuText {
+    const wchar_t* id;
+    const wchar_t* text;
+};
+
+constexpr MenuText kMenuText[] = {
+    // settings page: name and help text (shown with F3)
+    {L"WindowMode", L"Window Mode (restart)"},
+    {L"WindowMode.Info", L"Borderless fills the screen. Takes effect the next time the game starts."},
+    {L"Resolution", L"Resolution (restart)"},
+    {L"Resolution.Info", L"Desktop uses the resolution of your screen. Takes effect the next time the game starts."},
+    {L"AntiAliasing", L"Anti-Aliasing (restart)"},
+    {L"AntiAliasing.Info", L"Smooths jagged edges. Takes effect the next time the game starts."},
+    {L"Anisotropy", L"Anisotropic Filtering"},
+    {L"Anisotropy.Info", L"Keeps textures sharp at a distance."},
+    {L"VSync", L"Vertical Sync (restart)"},
+    {L"VSync.Info", L"Prevents tearing. Takes effect the next time the game starts."},
+    {L"FPSLimit", L"Frame Rate Limit"},
+    {L"FPSLimit.Info", L"The camera and physics of the game misbehave above 60."},
+    {L"VoiceFix", L"Voice Speed Fix (restart)"},
+    {L"VoiceFix.Info", L"Stops voices from playing too fast. Takes effect the next time the game starts."},
+    {L"KeyMap", L"Key Remapping"},
+    {L"KeyMap.Info", L"Uses the keys chosen on the following pages."},
+    {L"Mods", L"Mods (restart)"},
+    {L"Mods.Info", L"Loads the folders in SudekiFix\\mods. Takes effect the next time the game starts."},
+    // key pages
+    {L"Key.Info", L"Press left or right, then the new key. Esc keeps the old one."},
+    {L"Key.Forward", L"Move Forward"},
+    {L"Key.Back", L"Move Back"},
+    {L"Key.Left", L"Move Left"},
+    {L"Key.Right", L"Move Right"},
+    {L"Key.Walk", L"Walk"},
+    {L"Key.Block", L"Block / Evade"},
+    {L"Key.Primary", L"Primary Action"},
+    {L"Key.Secondary", L"Secondary Action"},
+    {L"Key.Sweep", L"Sweep Attack"},
+    {L"Key.FirstPerson", L"First-Person View"},
+    {L"Key.FirstPersonHold", L"First-Person View (hold)"},
+    {L"Key.ResetCamera", L"Reset Camera"},
+    {L"Key.PrevCharacter", L"Previous Character"},
+    {L"Key.NextCharacter", L"Next Character"},
+    {L"Key.QuickMenu", L"Quick Menu"},
+    {L"Key.MainMenu", L"Main Menu"},
+    {L"Key.NextWeapon", L"Next Weapon"},
+    {L"Key.PrevWeapon", L"Previous Weapon"},
+    {L"Key.QuickShot1", L"Quickshot Item 1"},
+    {L"Key.QuickShot2", L"Quickshot Item 2"},
+    {L"Key.QuickShot3", L"Quickshot Item 3"},
+    {L"Key.QuickShot4", L"Quickshot Item 4"},
+    {L"Key.QuickSkill1", L"Quick Skill 1"},
+    {L"Key.QuickSkill2", L"Quick Skill 2"},
+    {L"Key.QuickSkill3", L"Quick Skill 3"},
+    {L"Key.QuickSkill4", L"Quick Skill 4"},
+    {L"Key.QuickSkill5", L"Quick Skill 5"},
+    // values
+    {L"Value.On", L"On"},
+    {L"Value.Off", L"Off"},
+    {L"Value.Desktop", L"Desktop"},
+    {L"Value.Fullscreen", L"Fullscreen"},
+    {L"Value.Borderless", L"Borderless"},
+    {L"Value.Windowed", L"Windowed"},
+    {L"Value.PressKey", L"Press a key"},
+    {L"Value.NoKey", L"None"},
+};
+
+}  // namespace sfx

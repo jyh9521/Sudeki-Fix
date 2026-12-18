@@ -45,6 +45,7 @@ CreateDevice_t o_CreateDevice;
 Reset_t o_Reset;
 Present_t o_Present;
 SetSamplerState_t o_SetSamplerState;
+int g_max_anisotropy = 1;
 
 void ComputeTarget() {
     HMONITOR mon = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
@@ -207,8 +208,9 @@ HRESULT STDMETHODCALLTYPE My_Reset(IDirect3DDevice9* dev, D3DPRESENT_PARAMETERS*
 }
 
 HRESULT STDMETHODCALLTYPE My_SetSamplerState(IDirect3DDevice9* dev, DWORD sampler, D3DSAMPLERSTATETYPE type, DWORD value) {
-    if (type == D3DSAMP_MINFILTER && value == D3DTEXF_LINEAR) {
-        o_SetSamplerState(dev, sampler, D3DSAMP_MAXANISOTROPY, static_cast<DWORD>(g_cfg.anisotropy));
+    const int level = std::min(g_cfg.anisotropy, g_max_anisotropy);  // the options menu may change it
+    if (level > 1 && type == D3DSAMP_MINFILTER && value == D3DTEXF_LINEAR) {
+        o_SetSamplerState(dev, sampler, D3DSAMP_MAXANISOTROPY, static_cast<DWORD>(level));
         value = D3DTEXF_ANISOTROPIC;
     }
     return o_SetSamplerState(dev, sampler, type, value);
@@ -218,14 +220,12 @@ void HookDevice(IDirect3DDevice9* dev) {
     if (o_Present) return;  // the vtable is shared; hook it once
     o_Reset = reinterpret_cast<Reset_t>(HookVtable(dev, 16, reinterpret_cast<void*>(&My_Reset)));
     o_Present = reinterpret_cast<Present_t>(HookVtable(dev, 17, reinterpret_cast<void*>(&My_Present)));
-    if (g_cfg.anisotropy > 1) {
-        D3DCAPS9 caps{};
-        dev->GetDeviceCaps(&caps);
-        g_cfg.anisotropy = std::min<int>(g_cfg.anisotropy, static_cast<int>(caps.MaxAnisotropy));
-        if (g_cfg.anisotropy > 1 && (caps.TextureFilterCaps & D3DPTFILTERCAPS_MINFANISOTROPIC)) {
-            o_SetSamplerState = reinterpret_cast<SetSamplerState_t>(HookVtable(dev, 69, reinterpret_cast<void*>(&My_SetSamplerState)));
-            Log("anisotropic filtering x%d", g_cfg.anisotropy);
-        }
+    D3DCAPS9 caps{};
+    dev->GetDeviceCaps(&caps);
+    if (caps.MaxAnisotropy > 1 && (caps.TextureFilterCaps & D3DPTFILTERCAPS_MINFANISOTROPIC)) {
+        g_max_anisotropy = static_cast<int>(caps.MaxAnisotropy);
+        o_SetSamplerState = reinterpret_cast<SetSamplerState_t>(HookVtable(dev, 69, reinterpret_cast<void*>(&My_SetSamplerState)));
+        Log("anisotropic filtering x%d (card supports x%d)", g_cfg.anisotropy, g_max_anisotropy);
     }
     Log("device hooked");
 }

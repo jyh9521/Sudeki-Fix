@@ -160,6 +160,12 @@ void* __cdecl ApiHookImport(const char* dll, const char* fn, void* replacement) 
 
 }  // namespace
 
+std::vector<std::wstring> ModDirs() {
+    std::vector<std::wstring> dirs;
+    for (const Mod& m : g_mods) dirs.push_back(m.dir);
+    return dirs;
+}
+
 void AddFrameCallback(SudekiFixFrameCallback cb, void* user) {
     if (cb) g_frame_callbacks.push_back({cb, user});
 }

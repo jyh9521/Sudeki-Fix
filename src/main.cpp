@@ -51,6 +51,7 @@ void Start(HMODULE self) {
     SetDpiAware();
     sfx::InstallDisplay();
     if (sfx::g_cfg.mods) sfx::InstallVfs();
+    sfx::InstallMenu();
 }
 
 }  // namespace

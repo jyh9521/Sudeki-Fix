@@ -16,7 +16,7 @@
 #include <mutex>
 #include <vector>
 
-#include "keymap.hpp"
+#include "input.hpp"
 
 namespace sfx {
 namespace {
@@ -44,6 +44,8 @@ struct Event {
 };
 
 km::Map g_map;
+bool g_enabled = true;
+std::vector<int16_t> g_held(km::kCodes, int16_t{-1});  // what each held key was sent as
 std::mutex g_mutex;
 CreateDevice_t o_CreateDevice;
 std::map<void*, Kind> g_kinds;            // device -> kind
@@ -51,6 +53,38 @@ std::map<void**, DeviceVtable> g_vtables; // a device class vtable -> originals
 uint8_t g_keys_raw[256];
 uint8_t g_buttons_raw[km::kMouseButtons];
 std::vector<Event> g_pending[2];          // events moved to [0] keyboard, [1] mouse
+
+// Key capture for the options menu. While it runs the game sees no presses;
+// the captured key stays hidden until it is released.
+enum class Capture { Off, WaitRelease, WaitKey, Drain };
+Capture g_capture = Capture::Off;
+int g_captured = km::kNone;
+
+bool Active() { return (g_enabled && !g_map.Empty()) || g_capture != Capture::Off; }
+int TargetOf(int code) { return g_enabled ? g_map.target[code] : code; }
+
+// Keys that drive the menu itself; moving them could lock the user out.
+bool Reserved(int code) {
+    switch (code) {
+        case 0x1C: case 0x3D: case 0x3E: case 0xC8: case 0xCB: case 0xCD: case 0xD0: case 0xDB: case 0xDC: return true;
+        default: return false;
+    }
+}
+
+void StepCapture() {
+    if (g_capture == Capture::Off) return;
+    int down = km::kNone;
+    for (int i = 0; i < km::kCodes && down == km::kNone; ++i) {
+        if ((i < km::kMouseBase ? g_keys_raw[i] : g_buttons_raw[i - km::kMouseBase]) & 0x80) down = i;
+    }
+    if (g_capture == Capture::WaitKey) {
+        if (down == km::kNone || Reserved(down)) return;
+        g_captured = down == 0x01 ? km::kNone : down;  // Esc cancels
+        g_capture = Capture::Drain;
+    } else if (down == km::kNone) {
+        g_capture = g_capture == Capture::WaitRelease ? Capture::WaitKey : Capture::Off;
+    }
+}
 
 Kind KindOf(void* dev) {
     auto it = g_kinds.find(dev);
@@ -68,13 +102,20 @@ HRESULT STDMETHODCALLTYPE HookGetDeviceState(IDirectInputDevice8A* dev, DWORD si
     auto bytes = static_cast<uint8_t*>(data);
     if (kind == Kind::Keyboard && size >= 256) {
         memcpy(g_keys_raw, bytes, 256);
-        g_map.Apply(g_keys_raw, g_buttons_raw, bytes, nullptr);
+        const bool hidden = g_capture != Capture::Off;
+        StepCapture();
+        if (hidden) memset(bytes, 0, 256);
+        else if (Active()) g_map.Apply(g_keys_raw, g_buttons_raw, bytes, nullptr);
     } else if (kind == Kind::Mouse && size > kMouseButtonOfs) {
         DWORD n = std::min<DWORD>(km::kMouseButtons, size - kMouseButtonOfs);
         memcpy(g_buttons_raw, bytes + kMouseButtonOfs, n);
-        uint8_t out[km::kMouseButtons];
-        g_map.Apply(g_keys_raw, g_buttons_raw, nullptr, out);
-        memcpy(bytes + kMouseButtonOfs, out, n);
+        const bool hidden = g_capture != Capture::Off;
+        StepCapture();
+        uint8_t out[km::kMouseButtons] = {};
+        if (hidden || Active()) {
+            if (!hidden) g_map.Apply(g_keys_raw, g_buttons_raw, nullptr, out);
+            memcpy(bytes + kMouseButtonOfs, out, n);
+        }
     }
     return hr;
 }
@@ -129,14 +170,20 @@ HRESULT STDMETHODCALLTYPE HookGetDeviceData(IDirectInputDevice8A* dev, DWORD str
         *inout = n;
         return n ? DI_OK : hr;
     }
+    const DWORD first = n;  // n moves as events are kept
     for (DWORD i = 0; i < got; ++i) {
-        Event e = Load(base + (n + i) * stride, stride);
+        Event e = Load(base + (first + i) * stride, stride);
         int src = CodeOf(kind, e.ofs);
         if (src >= 0) {
             uint8_t pressed = (e.data & 0x80) ? 0x80 : 0;
             if (src < km::kMouseBase) g_keys_raw[src] = pressed;
             else g_buttons_raw[src - km::kMouseBase] = pressed;
-            int t = g_map.target[src];
+            const bool hidden = g_capture != Capture::Off;
+            if (!(flags & DIGDD_PEEK)) StepCapture();
+            if (hidden && pressed) continue;  // releases still go through, so no key sticks
+            // A release goes where its press went, even if the map changed since.
+            int t = pressed ? TargetOf(src) : g_held[src] >= 0 ? g_held[src] : TargetOf(src);
+            if (!(flags & DIGDD_PEEK)) g_held[src] = static_cast<int16_t>(pressed ? t : -1);
             if (t == km::kNone) continue;  // key disabled
             e.ofs = OfsOf(t);
             bool other_device = km::IsMouse(t) != (kind == Kind::Mouse);
@@ -176,6 +223,7 @@ void LoadKeyMap(const std::wstring& ini) {
     g_map.Reset();
     std::vector<wchar_t> buf(32768);
     DWORD len = GetPrivateProfileSectionW(L"KeyMap", buf.data(), static_cast<DWORD>(buf.size()), ini.c_str());
+    g_enabled = g_cfg.key_map != 0;
     for (const wchar_t* p = buf.data(); p < buf.data() + len && *p; p += wcslen(p) + 1) {
         std::string line = Narrow(p);
         size_t eq = line.find('=');
@@ -187,17 +235,63 @@ void LoadKeyMap(const std::wstring& ini) {
             continue;
         }
         g_map.Set(from, to);
-        Log("keymap: %s -> %s", km::Name(from), km::Name(to));
+        Log("keymap: %s -> %s", km::Name(from).c_str(), km::Name(to).c_str());
     }
 }
 
-bool KeyMapActive() { return !g_map.Empty(); }
+km::Map CurrentKeyMap() {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return g_map;
+}
+
+void UseKeyMap(const km::Map& map, bool enabled) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_map = map;
+    g_enabled = enabled;
+}
+
+// Replaces the mappings in [KeyMap] and leaves its comments alone.
+bool WriteKeyMap(const std::wstring& ini, const km::Map& map) {
+    std::vector<wchar_t> buf(32768);
+    DWORD len = GetPrivateProfileSectionW(L"KeyMap", buf.data(), static_cast<DWORD>(buf.size()), ini.c_str());
+    bool ok = true;
+    for (const wchar_t* p = buf.data(); p < buf.data() + len && *p; p += wcslen(p) + 1) {
+        const wchar_t* eq = wcschr(p, L'=');
+        if (*p == L';' || !eq) continue;
+        ok = WritePrivateProfileStringW(L"KeyMap", std::wstring(p, eq).c_str(), nullptr, ini.c_str()) && ok;
+    }
+    for (int i = 0; i < km::kCodes; ++i) {
+        if (map.target[i] == i) continue;
+        ok = WritePrivateProfileStringW(L"KeyMap", Widen(km::Name(i).c_str()).c_str(),
+                                        Widen(km::Name(map.target[i]).c_str()).c_str(), ini.c_str()) && ok;
+    }
+    return ok;
+}
+
+void BeginCapture() {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_captured = km::kNone;
+    g_capture = Capture::WaitRelease;
+}
+
+void CancelCapture() {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_captured = km::kNone;
+    if (g_capture != Capture::Off) g_capture = Capture::Drain;
+}
+
+bool CaptureDone(int* code) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_capture != Capture::Off) return false;
+    *code = g_captured;
+    return true;
+}
 
 void HookDirectInput(void* di) {
-    if (!di || g_map.Empty()) return;
+    if (!di) return;
     void* previous = HookVtable(di, 3, reinterpret_cast<void*>(&HookCreateDevice));
     if (previous != reinterpret_cast<void*>(&HookCreateDevice)) o_CreateDevice = reinterpret_cast<CreateDevice_t>(previous);
-    Log("input: DirectInput hooked, %d key mappings", g_map.count);
+    Log("input: DirectInput hooked, %d key mappings%s", g_map.Count(), g_enabled ? "" : " (off)");
 }
 
 }  // namespace sfx

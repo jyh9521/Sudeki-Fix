@@ -13,3 +13,10 @@ Optional mods\<name>\mod.ini:
 
   [Settings]
   ; free-form values a plugin reads with get_int / get_string
+
+Optional mods\<name>\sudekifix_lang.ini (UTF-16 LE with BOM) translates the
+SudekiFix pages of the in-game options menu:
+
+  [Menu]
+  WindowMode=...
+  Value.On=...

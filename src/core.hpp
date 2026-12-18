@@ -8,7 +8,7 @@
 
 #include "../include/sudekifix_api.h"
 
-#define SUDEKIFIX_VERSION "0.2.0"
+#define SUDEKIFIX_VERSION "0.3.0"
 
 namespace sfx {
 
@@ -25,17 +25,22 @@ struct Config {
     int anisotropy = 16;   // 0: leave the game's filtering alone
     // [Audio]
     int relax_audio_cap = 1;
+    // [Input]
+    int key_map = 1;       // apply [KeyMap]
     // [Mods]
     int mods = 1;
     // [Debug]
     int log = 1;
 };
 
-extern Config g_cfg;
+extern Config g_cfg;              // what this run uses
 extern std::wstring g_game_dir;   // trailing backslash
 extern std::wstring g_fix_dir;    // <game>\SudekiFix\ (trailing backslash)
 
 void LoadConfig();
+Config ReadConfig(const std::wstring& ini);
+bool WriteConfig(const std::wstring& ini, const Config& c);
+std::wstring IniPath();
 void Log(const char* fmt, ...);
 
 // ------------------------------------------------------------------- hooks
@@ -43,9 +48,11 @@ void* HookImport(HMODULE module, const char* dll, const char* function, void* re
 void* HookVtable(void* object, int index, void* replacement);
 bool BytesMatch(uintptr_t address, const void* bytes, size_t size);
 uintptr_t GameAddr(uintptr_t preferred_va);  // rebase a game.hpp address (ASLR)
+extern uintptr_t g_image_base;               // actual base of SUDEKI.exe
 
 // ---------------------------------------------------------------- features
 bool CheckGameVersion();
+bool CheckMenuCode();
 void InstallDisplay();
 void InstallVfs();
 void LoadModPlugins();
@@ -53,8 +60,9 @@ void RunFrameCallbacks(struct IDirect3DDevice9* device);
 void AddFrameCallback(SudekiFixFrameCallback cb, void* user);
 void OnRenderWindow();
 void LoadKeyMap(const std::wstring& ini);
-bool KeyMapActive();
 void HookDirectInput(void* direct_input);
+void InstallMenu();
+std::vector<std::wstring> ModDirs();         // enabled mods, lowest priority first
 
 // ------------------------------------------------------------------ util
 std::wstring Widen(const char* s);

@@ -69,28 +69,59 @@ static int ReadInt(const std::wstring& ini, const wchar_t* section, const wchar_
     return static_cast<int>(GetPrivateProfileIntW(section, key, fallback, ini.c_str()));
 }
 
-void LoadConfig() {
-    std::wstring ini = g_fix_dir + L"SudekiFix.ini";
-    Config d;
+std::wstring IniPath() { return g_fix_dir + L"SudekiFix.ini"; }
+
+Config ReadConfig(const std::wstring& ini) {
+    const Config d;
+    Config c;
     std::wstring mode(32, L'\0');
     mode.resize(GetPrivateProfileStringW(L"Display", L"Mode", L"borderless", mode.data(), 32, ini.c_str()));
     mode = Lower(mode);
-    g_cfg.mode = mode == L"fullscreen" ? 0 : mode == L"windowed" ? 2 : 1;
-    g_cfg.width = ReadInt(ini, L"Display", L"Width", d.width);
-    g_cfg.height = ReadInt(ini, L"Display", L"Height", d.height);
-    g_cfg.vsync = ReadInt(ini, L"Display", L"VSync", d.vsync);
-    g_cfg.fps_limit = ReadInt(ini, L"Display", L"FPSLimit", d.fps_limit);
-    g_cfg.anti_aliasing = ReadInt(ini, L"Graphics", L"AntiAliasing", d.anti_aliasing);
-    g_cfg.anisotropy = ReadInt(ini, L"Graphics", L"Anisotropy", d.anisotropy);
-    g_cfg.relax_audio_cap = ReadInt(ini, L"Audio", L"RelaxAudioCap", d.relax_audio_cap);
-    g_cfg.mods = ReadInt(ini, L"Mods", L"Enable", d.mods);
-    g_cfg.log = ReadInt(ini, L"Debug", L"Log", d.log);
-    if (g_cfg.width < 0 || g_cfg.height < 0 || (g_cfg.width == 0) != (g_cfg.height == 0)) {
-        g_cfg.width = g_cfg.height = 0;
-    }
-    Log("config: mode=%d size=%dx%d vsync=%d fps=%d aa=%d aniso=%d relax_audio=%d mods=%d", g_cfg.mode,
+    c.mode = mode == L"fullscreen" ? 0 : mode == L"windowed" ? 2 : 1;
+    c.width = ReadInt(ini, L"Display", L"Width", d.width);
+    c.height = ReadInt(ini, L"Display", L"Height", d.height);
+    c.vsync = ReadInt(ini, L"Display", L"VSync", d.vsync);
+    c.fps_limit = ReadInt(ini, L"Display", L"FPSLimit", d.fps_limit);
+    c.anti_aliasing = ReadInt(ini, L"Graphics", L"AntiAliasing", d.anti_aliasing);
+    c.anisotropy = ReadInt(ini, L"Graphics", L"Anisotropy", d.anisotropy);
+    c.relax_audio_cap = ReadInt(ini, L"Audio", L"RelaxAudioCap", d.relax_audio_cap);
+    c.key_map = ReadInt(ini, L"Input", L"KeyMap", d.key_map);
+    c.mods = ReadInt(ini, L"Mods", L"Enable", d.mods);
+    c.log = ReadInt(ini, L"Debug", L"Log", d.log);
+    if (c.width < 0 || c.height < 0 || (c.width == 0) != (c.height == 0)) c.width = c.height = 0;
+    return c;
+}
+
+// Writes only the values that differ from the file, so comments, layout and
+// anything the user typed elsewhere stay as they are.
+bool WriteConfig(const std::wstring& ini, const Config& c) {
+    const Config old = ReadConfig(ini);
+    bool ok = true;
+    auto put = [&](const wchar_t* section, const wchar_t* key, const std::wstring& value) {
+        ok = WritePrivateProfileStringW(section, key, value.c_str(), ini.c_str()) && ok;
+    };
+    auto put_int = [&](const wchar_t* section, const wchar_t* key, int before, int now) {
+        if (before != now) put(section, key, std::to_wstring(now));
+    };
+    if (old.mode != c.mode) put(L"Display", L"Mode", c.mode == 0 ? L"fullscreen" : c.mode == 2 ? L"windowed" : L"borderless");
+    put_int(L"Display", L"Width", old.width, c.width);
+    put_int(L"Display", L"Height", old.height, c.height);
+    put_int(L"Display", L"VSync", old.vsync, c.vsync);
+    put_int(L"Display", L"FPSLimit", old.fps_limit, c.fps_limit);
+    put_int(L"Graphics", L"AntiAliasing", old.anti_aliasing, c.anti_aliasing);
+    put_int(L"Graphics", L"Anisotropy", old.anisotropy, c.anisotropy);
+    put_int(L"Audio", L"RelaxAudioCap", old.relax_audio_cap, c.relax_audio_cap);
+    put_int(L"Input", L"KeyMap", old.key_map, c.key_map);
+    put_int(L"Mods", L"Enable", old.mods, c.mods);
+    return ok;
+}
+
+void LoadConfig() {
+    const std::wstring ini = IniPath();
+    g_cfg = ReadConfig(ini);
+    Log("config: mode=%d size=%dx%d vsync=%d fps=%d aa=%d aniso=%d relax_audio=%d keymap=%d mods=%d", g_cfg.mode,
         g_cfg.width, g_cfg.height, g_cfg.vsync, g_cfg.fps_limit, g_cfg.anti_aliasing, g_cfg.anisotropy,
-        g_cfg.relax_audio_cap, g_cfg.mods);
+        g_cfg.relax_audio_cap, g_cfg.key_map, g_cfg.mods);
     LoadKeyMap(ini);
 }
 
@@ -101,28 +132,37 @@ bool BytesMatch(uintptr_t address, const void* bytes, size_t size) {
     return memcmp(reinterpret_cast<void*>(address), bytes, size) == 0;
 }
 
-uintptr_t GameAddr(uintptr_t preferred_va) {
-    static const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-    return preferred_va - game::kImageBase + base;
+uintptr_t g_image_base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+
+uintptr_t GameAddr(uintptr_t preferred_va) { return preferred_va - game::kImageBase + g_image_base; }
+
+static bool CheckSignature(const game::Signature& s) {
+    unsigned char expect[sizeof(s.bytes)];
+    memcpy(expect, s.bytes, sizeof(expect));
+    if (s.reloc) {
+        uint32_t imm;
+        memcpy(&imm, expect + s.reloc, sizeof(imm));
+        imm += static_cast<uint32_t>(g_image_base - game::kImageBase);
+        memcpy(expect + s.reloc, &imm, sizeof(imm));
+    }
+    return BytesMatch(GameAddr(s.address), expect, s.size);
 }
 
 bool CheckGameVersion() {
-    const uintptr_t delta = GameAddr(game::kImageBase) - game::kImageBase;
-    Log("SUDEKI.exe loaded at %08X (preferred %08X)", (unsigned)GameAddr(game::kImageBase),
-        (unsigned)game::kImageBase);
+    Log("SUDEKI.exe loaded at %08X (preferred %08X)", (unsigned)g_image_base, (unsigned)game::kImageBase);
     for (const auto& s : game::kSignatures) {
-        unsigned char expect[sizeof(s.bytes)];
-        memcpy(expect, s.bytes, sizeof(expect));
-        if (s.reloc) {
-            uint32_t imm;
-            memcpy(&imm, expect + s.reloc, sizeof(imm));
-            imm += static_cast<uint32_t>(delta);
-            memcpy(expect + s.reloc, &imm, sizeof(imm));
-        }
-        if (!BytesMatch(GameAddr(s.address), expect, s.size)) {
-            Log("unsupported SUDEKI.exe: signature mismatch at %08X; game patches disabled", (unsigned)s.address);
-            return false;
-        }
+        if (CheckSignature(s)) continue;
+        Log("unsupported SUDEKI.exe: signature mismatch at %08X; game patches disabled", (unsigned)s.address);
+        return false;
+    }
+    return true;
+}
+
+bool CheckMenuCode() {
+    for (const auto& s : game::kMenuSignatures) {
+        if (CheckSignature(s)) continue;
+        Log("options menu: signature mismatch at %08X; settings pages disabled", (unsigned)s.address);
+        return false;
     }
     return true;
 }

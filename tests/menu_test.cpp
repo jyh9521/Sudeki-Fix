@@ -1,0 +1,429 @@
+// Offline check of the options menu pages (src/menu.cpp).
+//   build\menu_test.exe <path to SUDEKI.exe>
+// Maps the game's image as data (its entry point never runs and no window is
+// created), builds a stand-in menu object and drives the hooked input handler
+// together with the game's real list, text and refresh routines.
+#define _CRT_SECURE_NO_WARNINGS
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <utility>
+#include <vector>
+
+#define DIRECTINPUT_VERSION 0x0800
+#include <windows.h>
+#include <dinput.h>
+
+#include "../src/game.hpp"
+#include "../src/input.hpp"
+
+// Parts of the DLL the test does not link.
+namespace sfx {
+bool g_active = true;
+HMODULE g_self = nullptr;
+std::vector<std::wstring> ModDirs() { return {}; }
+}  // namespace sfx
+
+using namespace sfx;
+
+static int g_failed = 0, g_checks = 0;
+#define CHECK(c) do { ++g_checks; if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); ++g_failed; } } while (0)
+
+template <typename T>
+static T& At(void* base, size_t offset) { return *reinterpret_cast<T*>(static_cast<BYTE*>(base) + offset); }
+template <typename T>
+static T& Global(uintptr_t va) { return *reinterpret_cast<T*>(GameAddr(va)); }
+
+// ------------------------------------------------------------- game image
+static void Jump(uintptr_t va, void* to) {
+    BYTE* p = reinterpret_cast<BYTE*>(GameAddr(va));
+    DWORD old;
+    VirtualProtect(p, 5, PAGE_EXECUTE_READWRITE, &old);
+    p[0] = 0xE9;
+    At<int32_t>(p, 1) = static_cast<int32_t>(reinterpret_cast<BYTE*>(to) - (p + 5));
+    VirtualProtect(p, 5, old, &old);
+}
+
+static bool MapGame(const wchar_t* path) {
+    HMODULE m = LoadLibraryExW(path, nullptr, DONT_RESOLVE_DLL_REFERENCES);
+    if (!m) return false;
+    BYTE* base = reinterpret_cast<BYTE*>(m);
+    g_image_base = reinterpret_cast<uintptr_t>(m);
+    auto nt = reinterpret_cast<IMAGE_NT_HEADERS32*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    auto imp = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress);
+    for (; imp->Name; ++imp) {
+        if (_stricmp(reinterpret_cast<char*>(base + imp->Name), "kernel32.dll")) continue;
+        auto names = reinterpret_cast<IMAGE_THUNK_DATA32*>(base + (imp->OriginalFirstThunk ? imp->OriginalFirstThunk : imp->FirstThunk));
+        auto slots = reinterpret_cast<IMAGE_THUNK_DATA32*>(base + imp->FirstThunk);
+        for (; names->u1.AddressOfData; ++names, ++slots) {
+            if (IMAGE_SNAP_BY_ORDINAL32(names->u1.Ordinal)) continue;
+            auto by_name = reinterpret_cast<IMAGE_IMPORT_BY_NAME*>(base + names->u1.AddressOfData);
+            DWORD old;
+            VirtualProtect(slots, 4, PAGE_READWRITE, &old);
+            slots->u1.Function = reinterpret_cast<DWORD>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), reinterpret_cast<char*>(by_name->Name)));
+            VirtualProtect(slots, 4, old, &old);
+        }
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------- stand-ins
+static int g_applied;        // calls of the routine that applies the game's own values
+static int g_played_up, g_played_down;
+static __declspec(naked) void ApplyStub() { __asm { inc g_applied } __asm { ret } }
+static __declspec(naked) void StateStub() { __asm { mov [esi + 0x4c], edi } __asm { ret } }
+static void __fastcall Nothing(void*, void*) {}
+static void __fastcall PlayAnim(void*, void*, int, DWORD anim) {
+    if (anim == 10 || anim == 11) g_played_up = static_cast<int>(anim) - 10;
+    if (anim == 20 || anim == 21) g_played_down = static_cast<int>(anim) - 20;
+}
+static void __fastcall UpdateStub(void*, void*, float) {}
+static void __fastcall ActivateStub(void*, void*, int) {}
+static void* __fastcall DestroyStub(void* self, void*, int) { return self; }
+
+static void* g_element_vt[32];
+static void* g_player_vt[32];
+static void** g_player = g_player_vt;
+
+static void InitElement(void* e) {
+    At<void**>(e, 0) = g_element_vt;
+    At<void*>(e, 0x34) = &g_player;
+}
+
+static std::wstring GameString(const void* s) {
+    const bool inplace = (*static_cast<const uint32_t*>(s) & 0x80000000u) != 0;
+    const BYTE* p = static_cast<const BYTE*>(s) + 4;
+    return inplace ? reinterpret_cast<const wchar_t*>(p) : *reinterpret_cast<const wchar_t* const*>(p);
+}
+
+static std::vector<BYTE> g_menu(0x400), g_data(0x2000), g_idle(0x100), g_visible(64 * 16), g_marks(64 * 16), g_labels(64 * 16);
+static BYTE g_up[0x40], g_down[0x40], g_sliders[9][0x80], g_slider_head[9][4];
+static std::vector<BYTE> g_widgets(9 * 0x100);
+static void* g_widget_ptrs[9];
+static DWORD g_text_manager[5];
+
+static const wchar_t* kNative[18] = {
+    L"Music Volume", L"SFX Volume", L"Speech Volume", L"Text Speed", L"Damage Numbers", L"Nav Map", L"First-Person View",
+    L"First-Person Y-Axis Auto-Targeting", L"Mouse sensitivity", L"i0", L"i1", L"i2", L"i3", L"i4", L"i5", L"i6",
+    L"i7", L"A help text that is longer than twenty-eight characters"};
+
+static void Assign(void* s, const wchar_t* text) {
+    uintptr_t fn = GameAddr(game::kWideAssign);
+    __asm {
+        mov edi, s
+        push text
+        call fn
+    }
+}
+
+static void BuildMenu() {
+    void* menu = g_menu.data();
+    BYTE* data = g_data.data();
+    for (auto& f : g_element_vt) f = reinterpret_cast<void*>(&Nothing);
+    for (auto& f : g_player_vt) f = reinterpret_cast<void*>(&PlayAnim);
+    At<uintptr_t>(menu, 0) = GameAddr(game::kOptionsVtable);
+    At<BYTE>(menu, 0x48) = 1;
+    At<BYTE>(menu, 0x51) = 1;  // opened from the title screen: no game world needed
+    At<int>(menu, 0x4c) = 3;
+    At<void*>(menu, 0x58) = menu;
+    At<void*>(menu, 0xa4) = data;
+    for (int i = 0; i < 60; ++i) At<DWORD>(data, i * 0x64) = 0;  // filled below where used
+    for (int i = 0; i < 18; ++i) {
+        At<DWORD>(data, (10 + i) * 0x64) = 0x80000000;
+        Assign(data + (10 + i) * 0x64, kNative[i]);
+    }
+    const wchar_t* values[] = {L"Off", L"On", L"Normal", L"Inverted", L"Slow", L"Fast"};
+    for (int i = 0; i < 6; ++i) {
+        At<DWORD>(data, (0x1d + i) * 0x64) = 0x80000000;
+        Assign(data + (0x1d + i) * 0x64, values[i]);
+    }
+    const int types[9][2] = {{0, 0}, {0, 0}, {0, 0}, {1, 4}, {1, 0}, {1, 0}, {1, 2}, {1, 0}, {0, 0}};
+    for (int i = 0; i < 9; ++i) {
+        At<int>(menu, 0xcc + i * 8) = types[i][0];
+        At<int>(menu, 0xd0 + i * 8) = types[i][1];
+        if (types[i][0]) At<BYTE>(menu, 0x114 + i * 4) = i & 1;
+        else At<float>(menu, 0x114 + i * 4) = 0.5f;
+        InitElement(g_sliders[i]);
+        At<void*>(menu, 0xa8 + i * 4) = g_sliders[i];
+        InitElement(data + i * 0x40);
+        InitElement(data + 0xf78 + i * 0x40);
+        At<int>(data, 0xf78 + i * 0x40 + 0x28) = 100 + i;
+        BYTE* w = &g_widgets[i * 0x100];
+        At<short>(w, 4) = static_cast<short>(100 + i);
+        At<DWORD>(w, 0x38) = 0x80000000;
+        g_widget_ptrs[i] = w;
+    }
+    BYTE* list = data + 0x13f8;
+    At<int>(list, 0x88) = -1;
+    At<int>(list, 0xac) = -1;
+    for (int i = 0; i < 9; ++i) {
+        InitElement(&g_visible[i * 64]);
+        InitElement(&g_labels[i * 64]);
+        InitElement(&g_marks[i * 64]);
+    }
+    At<void*>(list, 0x8c) = g_visible.data();
+    At<void*>(list, 0x90) = g_labels.data();
+    At<void*>(list, 0x94) = g_marks.data();
+    At<int>(list, 0x98) = 9;
+    At<int>(list, 0x24) = 0;
+    InitElement(g_up);
+    InitElement(g_down);
+    At<void*>(list, 0xc0) = g_up;
+    At<void*>(list, 0xc4) = g_down;
+    At<DWORD>(list, 0xec) = 10;
+    At<DWORD>(list, 0xf0) = 11;
+    At<DWORD>(list, 0xf4) = 20;
+    At<DWORD>(list, 0xf8) = 21;
+    g_text_manager[2] = 9;
+    g_text_manager[4] = reinterpret_cast<DWORD>(g_widget_ptrs);
+    Global<void*>(0x7c3034) = g_text_manager;
+    Global<void*>(0x7c2f8c) = g_idle.data();
+    Global<int>(game::kSoundMute) = 1;
+    reinterpret_cast<void(__stdcall*)(void*)>(GameAddr(game::kOptionsFillList))(menu);
+    reinterpret_cast<void(__fastcall*)(void*, void*, int)>(GameAddr(game::kListSelect))(list, nullptr, 0);
+}
+
+static void** MenuVtable() { return reinterpret_cast<void**>(GameAddr(game::kOptionsVtable)); }
+static void Press(int button) {
+    reinterpret_cast<int(__fastcall*)(void*, void*, int, int, int)>(MenuVtable()[11])(g_menu.data(), nullptr, 5, button, 0);
+}
+static void Press(int button, int times) { while (times-- > 0) Press(button); }
+static void Update() { reinterpret_cast<void(__fastcall*)(void*, void*, float)>(MenuVtable()[2])(g_menu.data(), nullptr, 0.016f); }
+static int SelectedRow() { return At<int>(g_data.data(), 0x1480); }
+static std::wstring RowName(int row) {
+    void** items = At<void**>(g_data.data(), 0x13f8 + 0xbc);
+    return GameString(static_cast<BYTE*>(items[row]) + 8);
+}
+static std::wstring Help(int row) { return GameString(g_data.data() + (19 + row) * 0x64); }
+static std::wstring Value(int row) { return GameString(&g_widgets[row * 0x100] + 0x38); }
+static bool SliderShown(int row) { return At<int>(g_sliders[row], 0x1c) == 0; }
+
+static bool NativePageIntact() {
+    static const int types[9] = {0, 0, 0, 1, 1, 1, 1, 1, 0};
+    for (int i = 0; i < 18; ++i) if (GameString(g_data.data() + (10 + i) * 0x64) != kNative[i]) return false;
+    for (int i = 0; i < 9; ++i) {
+        if (RowName(i) != kNative[i] || At<int>(g_menu.data(), 0xcc + i * 8) != types[i] || SliderShown(i) != (types[i] == 0)) return false;
+        if (types[i] ? At<BYTE>(g_menu.data(), 0x114 + i * 4) != (i & 1) : At<float>(g_menu.data(), 0x114 + i * 4) != 0.5f) return false;
+    }
+    return Value(4) == L"Off" && Value(5) == L"On" && Value(6) == L"Normal";
+}
+
+// ------------------------------------------------------ stand-in DirectInput
+static const GUID kKeyboard = {0x6F1D2B61, 0xD5A0, 0x11CF, {0xBF, 0xC7, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00}};
+static BYTE g_held_keys[256];
+static std::vector<DIDEVICEOBJECTDATA> g_events;
+static void* g_device_vt[32];
+static void* g_input_vt[32];
+static void** g_device = g_device_vt;
+static void** g_input = g_input_vt;
+static HRESULT STDMETHODCALLTYPE FakeCreate(void*, REFGUID, void** out, void*) { *out = &g_device; return S_OK; }
+static HRESULT STDMETHODCALLTYPE FakeState(void*, DWORD size, void* out) { memcpy(out, g_held_keys, size); return S_OK; }
+static HRESULT STDMETHODCALLTYPE FakeData(void*, DWORD size, DIDEVICEOBJECTDATA* out, DWORD* n, DWORD) {
+    DWORD count = 0;
+    for (; count < *n && count < g_events.size(); ++count) memcpy(reinterpret_cast<BYTE*>(out) + count * size, &g_events[count], size);
+    g_events.erase(g_events.begin(), g_events.begin() + count);
+    *n = count;
+    return S_OK;
+}
+static void ConnectInput() {
+    g_input_vt[3] = reinterpret_cast<void*>(&FakeCreate);
+    g_device_vt[9] = reinterpret_cast<void*>(&FakeState);
+    g_device_vt[10] = reinterpret_cast<void*>(&FakeData);
+    HookDirectInput(&g_input);
+    void* device = nullptr;
+    reinterpret_cast<HRESULT(STDMETHODCALLTYPE*)(void*, REFGUID, void**, void*)>(g_input_vt[3])(&g_input, kKeyboard, &device, nullptr);
+}
+// What the game sees of the keyboard while these keys are held; one frame.
+static std::vector<BYTE> Frame(std::vector<int> held) {
+    memset(g_held_keys, 0, sizeof(g_held_keys));
+    for (int k : held) g_held_keys[k] = 0x80;
+    std::vector<BYTE> seen(256);
+    reinterpret_cast<HRESULT(STDMETHODCALLTYPE*)(void*, DWORD, void*)>(g_device_vt[9])(&g_device, 256, seen.data());
+    Update();
+    return seen;
+}
+static bool NoneDown(const std::vector<BYTE>& seen) {
+    for (BYTE b : seen) if (b) return false;
+    return true;
+}
+static std::vector<DWORD> Events(std::vector<std::pair<int, int>> in) {
+    for (auto& e : in) { DIDEVICEOBJECTDATA d{}; d.dwOfs = e.first; d.dwData = e.second; g_events.push_back(d); }
+    DIDEVICEOBJECTDATA out[16];
+    DWORD n = 16;
+    reinterpret_cast<HRESULT(STDMETHODCALLTYPE*)(void*, DWORD, void*, DWORD*, DWORD)>(g_device_vt[10])(&g_device, sizeof(out[0]), out, &n, 0);
+    std::vector<DWORD> seen;
+    for (DWORD i = 0; i < n; ++i) seen.push_back(out[i].dwOfs);
+    return seen;
+}
+
+static void Reopen() {
+    At<int>(g_menu.data(), 0x4c) = 3;
+    reinterpret_cast<void(__fastcall*)(void*, void*, int)>(GameAddr(game::kListSelect))(g_data.data() + 0x13f8, nullptr, 0);
+}
+
+enum { kAccept = 0, kBack = 1, kUp = 6, kDown = 7, kLeft = 8, kRight = 9, kInfo = 10, kRestore = 11 };
+
+static LONG WINAPI OnCrash(EXCEPTION_POINTERS* e) {
+    printf("FAIL crash %08lX at game address %08X (eip %08lX, access %08lX)\n", e->ExceptionRecord->ExceptionCode,
+           (unsigned)(e->ContextRecord->Eip - g_image_base + game::kImageBase), e->ContextRecord->Eip,
+           static_cast<unsigned long>(e->ExceptionRecord->ExceptionInformation[1]));
+    const DWORD* sp = reinterpret_cast<const DWORD*>(e->ContextRecord->Esp);
+    for (int i = 0; i < 24; ++i) printf(" %08X", (unsigned)(sp[i] - g_image_base + game::kImageBase));
+    printf("\nafter %d checks\n", g_checks);
+    fflush(stdout);
+    TerminateProcess(GetCurrentProcess(), 1);
+    return 0;
+}
+
+int wmain(int argc, wchar_t** argv) {
+    if (argc < 2 || !MapGame(argv[1])) {
+        printf("SKIP menu: pass the path of SUDEKI.exe (error %lu)\n", GetLastError());
+        return 2;
+    }
+    SetUnhandledExceptionFilter(&OnCrash);
+    wchar_t temp[MAX_PATH];
+    GetTempPathW(MAX_PATH, temp);
+    g_fix_dir = std::wstring(temp) + L"sudekifix_menu_test\\";
+    CreateDirectoryW(g_fix_dir.c_str(), nullptr);
+    const std::wstring ini = IniPath();
+    if (FILE* f = _wfopen(ini.c_str(), L"wb")) {
+        fputs("; first comment\r\n[Display]\r\n; mode comment\r\nMode=borderless\r\nFPSLimit=60\r\n\r\n[KeyMap]\r\n; keys comment\r\nG=H\r\n", f);
+        fclose(f);
+    }
+    g_cfg.log = 0;
+    LoadConfig();
+    ConnectInput();
+
+    Jump(0x648e17, reinterpret_cast<void*>(&malloc));
+    Jump(0x648ddd, reinterpret_cast<void*>(&free));
+    Jump(0x64e600, reinterpret_cast<void*>(static_cast<void*(__cdecl*)(void*, const void*, size_t)>(&memcpy)));
+    Jump(0x51ec40, reinterpret_cast<void*>(&ApplyStub));
+    Jump(0x51e0c0, reinterpret_cast<void*>(&StateStub));
+    DWORD old;
+    VirtualProtect(MenuVtable(), 27 * 4, PAGE_READWRITE, &old);
+    MenuVtable()[1] = reinterpret_cast<void*>(&DestroyStub);
+    MenuVtable()[2] = reinterpret_cast<void*>(&UpdateStub);
+    MenuVtable()[4] = MenuVtable()[19] = reinterpret_cast<void*>(&Nothing);
+    MenuVtable()[6] = reinterpret_cast<void*>(&ActivateStub);
+    void* input_before = MenuVtable()[11];
+    CHECK(CheckGameVersion());
+    InstallMenu();
+    CHECK(MenuVtable()[11] != input_before);
+    BuildMenu();
+
+    // The game's own page works as before.
+    Press(kDown);
+    Press(kUp);
+    CHECK(SelectedRow() == 0);
+    CHECK(NativePageIntact());
+    CHECK(g_played_up == 0 && g_played_down == 1);
+    Press(kDown, 8);
+    CHECK(SelectedRow() == 8);
+
+    // One more step down opens the settings page.
+    Press(kDown);
+    CHECK(SelectedRow() == 0);
+    CHECK(RowName(0) == L"Window Mode (restart)" && RowName(8) == L"Mods (restart)");
+    CHECK(Value(0) == L"Borderless" && Value(1) == L"Desktop" && Value(2) == L"4x" && Value(3) == L"16x");
+    CHECK(Value(5) == L"60" && Value(7) == L"On");
+    for (int i = 0; i < 9; ++i) CHECK(!SliderShown(i) && Help(i).size() > 20);
+    CHECK(g_played_up == 1 && g_played_down == 1);
+    CHECK(Global<int>(game::kSoundMute) == 1);
+
+    // Changing values, then back to the game's page and cancel: nothing saved.
+    Press(kRight);
+    CHECK(Value(0) == L"Windowed");
+    Press(kRight);
+    CHECK(Value(0) == L"Fullscreen");
+    Press(kDown, 5);
+    Press(kLeft);
+    CHECK(Value(5) == L"30");
+    Press(kUp, 6);
+    CHECK(SelectedRow() == 8 && NativePageIntact());
+    Press(kDown);
+    CHECK(Value(0) == L"Fullscreen" && Value(5) == L"30");
+    Press(kBack);
+    CHECK(At<int>(g_menu.data(), 0x4c) == 13 && NativePageIntact());
+    CHECK(ReadConfig(ini).fps_limit == 60 && g_cfg.fps_limit == 60);
+
+    // Help window and restore on our page stay on our page.
+    Reopen();
+    Press(kDown, 9);
+    CHECK(Value(5) == L"60");
+    Press(kDown, 5);
+    Press(kRight);
+    CHECK(Value(5) == L"120");
+    Press(kRestore);
+    CHECK(Value(5) == L"60" && At<int>(g_menu.data(), 0x4c) == 3);
+    Press(kInfo);
+    CHECK(At<int>(g_menu.data(), 0x4c) == 4 && RowName(5) == L"Frame Rate Limit");
+    At<int>(g_menu.data(), 0x4c) = 3;
+    Press(kRight);
+    const int applied = g_applied;
+    Press(kAccept);
+    CHECK(At<int>(g_menu.data(), 0x4c) == 10 && g_applied == applied + 1 && NativePageIntact());
+    CHECK(ReadConfig(ini).fps_limit == 120 && g_cfg.fps_limit == 120);
+
+    // Key pages: last page is a dead end, capture swaps keys and saves them.
+    Reopen();
+    Press(kDown, 18);
+    CHECK(RowName(0) == L"Move Forward" && Value(0) == L"W" && Value(5) == L"SPACE" && Value(6) == L"MOUSE1");
+    Press(kRight);
+    CHECK(Value(0) == L"Press a key");
+    Press(kDown);
+    CHECK(SelectedRow() == 0);
+    const int kW = 0x11, kI = 0x17, kRightArrow = 0xCD, kEsc = 0x01, kEnter = 0x1C;
+    CHECK(NoneDown(Frame({kRightArrow})) && Value(0) == L"Press a key");   // still held from opening the capture
+    Frame({});
+    CHECK(NoneDown(Frame({kEnter})) && Value(0) == L"Press a key");        // reserved key
+    Frame({});
+    CHECK(NoneDown(Frame({kI})) && Value(0) == L"Press a key");
+    CHECK(NoneDown(Frame({kI})));
+    Frame({});
+    CHECK(Value(0) == L"I");
+    Press(kRight);
+    Frame({});
+    CHECK(NoneDown(Frame({kEsc})));                                        // Esc keeps the key
+    Frame({});
+    CHECK(Value(0) == L"I" && RowName(0) == L"Move Forward");
+    Press(kDown, 30);
+    CHECK(SelectedRow() == 8 && RowName(8) == L"Quick Skill 5");
+    CHECK(g_played_up == 1 && g_played_down == 0);
+    Press(kAccept);
+    CHECK(NativePageIntact());
+    CHECK(Frame({kI})[kW] == 0x80 && Frame({kI})[kI] == 0 && Frame({kW})[kI] == 0x80);
+    CHECK(Frame({0x22})[0x23] == 0x80);                                   // G=H from the file survived
+    Frame({});
+    // Several buffered events in one read arrive in order, remapped.
+    CHECK((Events({{kI, 0x80}, {0x1E, 0x80}, {0x20, 0x80}, {kI, 0}}) == std::vector<DWORD>{0x11, 0x1E, 0x20, 0x11}));
+
+    LoadConfig();
+    CHECK(CurrentKeyMap().target[kI] == kW && CurrentKeyMap().target[kW] == kI && CurrentKeyMap().target[0x22] == 0x23);
+    std::string file;
+    if (FILE* f = _wfopen(ini.c_str(), L"rb")) {
+        char buf[4096];
+        file.assign(buf, fread(buf, 1, sizeof(buf), f));
+        fclose(f);
+    }
+    CHECK(file.find("; first comment") != std::string::npos && file.find("; mode comment") != std::string::npos &&
+          file.find("; keys comment") != std::string::npos);
+
+    // Closing the menu any other way puts the game's page back.
+    Reopen();
+    Press(kDown, 12);
+    reinterpret_cast<void(__fastcall*)(void*, void*, int)>(MenuVtable()[6])(g_menu.data(), nullptr, 0);
+    CHECK(NativePageIntact());
+    Reopen();
+    Press(kDown, 9);
+    reinterpret_cast<void(__fastcall*)(void*, void*)>(MenuVtable()[19])(g_menu.data(), nullptr);
+    CHECK(NativePageIntact());
+
+    if (g_failed) {
+        printf("%d of %d checks failed\n", g_failed, g_checks);
+        return 1;
+    }
+    printf("PASS menu (%d checks)\n", g_checks);
+    DeleteFileW(ini.c_str());
+    RemoveDirectoryW(g_fix_dir.c_str());
+    return 0;
+}
