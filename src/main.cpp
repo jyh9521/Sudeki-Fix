@@ -4,6 +4,7 @@
 #include <atomic>
 
 #include "core.hpp"
+#include "padicons.hpp"
 
 #include <unknwn.h>
 
@@ -51,6 +52,7 @@ void Start(HMODULE self) {
     SetDpiAware();
     sfx::InstallDisplay();
     if (sfx::g_cfg.mods) sfx::InstallVfs();
+    sfx::InstallPad(GetModuleHandleW(nullptr));
     sfx::InstallMenu();
 }
 

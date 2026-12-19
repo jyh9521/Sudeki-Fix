@@ -85,7 +85,6 @@ Config ReadConfig(const std::wstring& ini) {
     c.anti_aliasing = ReadInt(ini, L"Graphics", L"AntiAliasing", d.anti_aliasing);
     c.anisotropy = ReadInt(ini, L"Graphics", L"Anisotropy", d.anisotropy);
     c.relax_audio_cap = ReadInt(ini, L"Audio", L"RelaxAudioCap", d.relax_audio_cap);
-    c.key_map = ReadInt(ini, L"Input", L"KeyMap", d.key_map);
     c.mods = ReadInt(ini, L"Mods", L"Enable", d.mods);
     c.log = ReadInt(ini, L"Debug", L"Log", d.log);
     if (c.width < 0 || c.height < 0 || (c.width == 0) != (c.height == 0)) c.width = c.height = 0;
@@ -111,7 +110,6 @@ bool WriteConfig(const std::wstring& ini, const Config& c) {
     put_int(L"Graphics", L"AntiAliasing", old.anti_aliasing, c.anti_aliasing);
     put_int(L"Graphics", L"Anisotropy", old.anisotropy, c.anisotropy);
     put_int(L"Audio", L"RelaxAudioCap", old.relax_audio_cap, c.relax_audio_cap);
-    put_int(L"Input", L"KeyMap", old.key_map, c.key_map);
     put_int(L"Mods", L"Enable", old.mods, c.mods);
     return ok;
 }
@@ -119,9 +117,9 @@ bool WriteConfig(const std::wstring& ini, const Config& c) {
 void LoadConfig() {
     const std::wstring ini = IniPath();
     g_cfg = ReadConfig(ini);
-    Log("config: mode=%d size=%dx%d vsync=%d fps=%d aa=%d aniso=%d relax_audio=%d keymap=%d mods=%d", g_cfg.mode,
+    Log("config: mode=%d size=%dx%d vsync=%d fps=%d aa=%d aniso=%d relax_audio=%d mods=%d", g_cfg.mode,
         g_cfg.width, g_cfg.height, g_cfg.vsync, g_cfg.fps_limit, g_cfg.anti_aliasing, g_cfg.anisotropy,
-        g_cfg.relax_audio_cap, g_cfg.key_map, g_cfg.mods);
+        g_cfg.relax_audio_cap, g_cfg.mods);
     LoadKeyMap(ini);
 }
 
@@ -162,6 +160,15 @@ bool CheckMenuCode() {
     for (const auto& s : game::kMenuSignatures) {
         if (CheckSignature(s)) continue;
         Log("options menu: signature mismatch at %08X; settings pages disabled", (unsigned)s.address);
+        return false;
+    }
+    return true;
+}
+
+bool CheckPadCode() {
+    for (const auto& s : game::kPadSignatures) {
+        if (CheckSignature(s)) continue;
+        Log("controller: signature mismatch at %08X; left to the game", (unsigned)s.address);
         return false;
     }
     return true;

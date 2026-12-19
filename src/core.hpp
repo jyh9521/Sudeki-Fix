@@ -8,7 +8,7 @@
 
 #include "../include/sudekifix_api.h"
 
-#define SUDEKIFIX_VERSION "0.3.0"
+#define SUDEKIFIX_VERSION "0.4.0"
 
 namespace sfx {
 
@@ -25,8 +25,6 @@ struct Config {
     int anisotropy = 16;   // 0: leave the game's filtering alone
     // [Audio]
     int relax_audio_cap = 1;
-    // [Input]
-    int key_map = 1;       // apply [KeyMap]
     // [Mods]
     int mods = 1;
     // [Debug]
@@ -53,6 +51,7 @@ extern uintptr_t g_image_base;               // actual base of SUDEKI.exe
 // ---------------------------------------------------------------- features
 bool CheckGameVersion();
 bool CheckMenuCode();
+bool CheckPadCode();
 void InstallDisplay();
 void InstallVfs();
 void LoadModPlugins();

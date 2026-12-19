@@ -14,6 +14,7 @@
 | 语音速度修复 | 相当于加了 `-relax_audio_cap` 启动参数 |
 | 游戏内设置 | 在游戏自带的 OPTIONS 菜单里直接改上面的选项和按键，见下文 |
 | 按键映射 | 在 OPTIONS 菜单里改，或在 `SudekiFix.ini` 的 `[KeyMap]` 里写 `实际按键=游戏按键`，可以互换、禁用按键，鼠标键和键盘键也能互相映射 |
+| 手柄 | 启动游戏后再连接手柄也能用；界面上的按键图标跟随最后使用的设备，用手柄时显示手柄图标，用键盘或鼠标时显示键盘图标 |
 | 模组加载 | `SudekiFix\mods\<名称>\` 中的文件按原路径替换游戏文件；模组可以附带插件 DLL |
 
 计划中：Hor+ 宽屏视野、UI 按原比例显示。
@@ -34,11 +35,13 @@ SudekiFix\mods\
 
 ## 游戏内设置
 
-打开游戏的 OPTIONS 菜单，选到最后一行 Mouse sensitivity 后继续按下，就进入 SudekiFix 的页面：先是 1 页画面设置，再是 3 页按键。在页面第一行按上可以回到前一页。
+打开游戏的 OPTIONS 菜单，最后一项是 **Sudeki-Fix Options**（在 Mouse sensitivity 下面，向下滚动可见）。在它上面确认就进入单独的设置页；在设置页的 **Custom Keys** 上确认，再进入按键页。
 
-- 左右键改数值。在按键页按左或右后，再按想用的新键；Esc 保留原来的键。新键原来的功能会换到旧键上。
-- Enter 确认并写进 `SudekiFix.ini`，Esc 放弃，F3 看说明，F4 把当前这类设置恢复默认。
-- 各向异性过滤、帧率上限和按键确认后立即生效；标有 (restart) 的项目下次启动游戏时生效。
+- 设置页：左右键改数值，Enter 或 Esc 返回 OPTIONS。
+- 按键页：选中一项后按 Enter，再按想用的新键；Esc 保留原来的键。新键原来的功能会换到旧键上。
+- 改动在返回时自动写进 `SudekiFix.ini`。F3 看说明，F4 把当前这一页恢复默认。
+- 没有单独的按键开关：改过任何按键就启用自定义按键，恢复默认就是关闭。
+- 各向异性过滤、帧率上限和按键返回后立即生效；标有 (restart) 的项目下次启动游戏时生效。
 - 方向键、Enter、Esc、F3、F4 和 Windows 键用来操作菜单，不能选作新键。要改它们，请编辑 `SudekiFix.ini` 的 `[KeyMap]`。
 
 模组可以翻译这些页面：在模组文件夹放 `sudekifix_lang.ini`（UTF-16 LE，带 BOM），在 `[Menu]` 下写 `编号=译文`，编号见 [src/menu_text.hpp](src/menu_text.hpp)。
@@ -58,6 +61,7 @@ powershell -ExecutionPolicy Bypass -File tools/build.ps1     # build\dinput8.dll
 build\host.exe build\dinput8.dll                             # 离线检查代理转发
 build\keymap_test.exe                                        # 离线检查按键映射
 build\menu_test.exe "<游戏目录>\SUDEKI.exe"                   # 离线检查游戏内设置页，不启动游戏
+build\pad_test.exe "<游戏目录>\SUDEKI.exe"                    # 离线检查手柄与按键图标
 powershell -ExecutionPolicy Bypass -File tools/package.ps1   # dist\SudekiFix-<版本>.zip
 ```
 

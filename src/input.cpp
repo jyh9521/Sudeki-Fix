@@ -12,11 +12,13 @@
 #define DIRECTINPUT_VERSION 0x0800
 #include <dinput.h>
 
+#include <algorithm>
 #include <map>
 #include <mutex>
 #include <vector>
 
 #include "input.hpp"
+#include "padicons.hpp"
 
 namespace sfx {
 namespace {
@@ -44,7 +46,6 @@ struct Event {
 };
 
 km::Map g_map;
-bool g_enabled = true;
 std::vector<int16_t> g_held(km::kCodes, int16_t{-1});  // what each held key was sent as
 std::mutex g_mutex;
 CreateDevice_t o_CreateDevice;
@@ -60,8 +61,8 @@ enum class Capture { Off, WaitRelease, WaitKey, Drain };
 Capture g_capture = Capture::Off;
 int g_captured = km::kNone;
 
-bool Active() { return (g_enabled && !g_map.Empty()) || g_capture != Capture::Off; }
-int TargetOf(int code) { return g_enabled ? g_map.target[code] : code; }
+bool Active() { return !g_map.Empty() || g_capture != Capture::Off; }
+int TargetOf(int code) { return g_map.target[code]; }
 
 // Keys that drive the menu itself; moving them could lock the user out.
 bool Reserved(int code) {
@@ -102,6 +103,7 @@ HRESULT STDMETHODCALLTYPE HookGetDeviceState(IDirectInputDevice8A* dev, DWORD si
     auto bytes = static_cast<uint8_t*>(data);
     if (kind == Kind::Keyboard && size >= 256) {
         memcpy(g_keys_raw, bytes, 256);
+        if (std::any_of(bytes, bytes + 256, [](uint8_t b) { return (b & 0x80) != 0; })) NoteKeyboardInput();
         const bool hidden = g_capture != Capture::Off;
         StepCapture();
         if (hidden) memset(bytes, 0, 256);
@@ -109,6 +111,7 @@ HRESULT STDMETHODCALLTYPE HookGetDeviceState(IDirectInputDevice8A* dev, DWORD si
     } else if (kind == Kind::Mouse && size > kMouseButtonOfs) {
         DWORD n = std::min<DWORD>(km::kMouseButtons, size - kMouseButtonOfs);
         memcpy(g_buttons_raw, bytes + kMouseButtonOfs, n);
+        if (std::any_of(g_buttons_raw, g_buttons_raw + n, [](uint8_t b) { return (b & 0x80) != 0; })) NoteKeyboardInput();
         const bool hidden = g_capture != Capture::Off;
         StepCapture();
         uint8_t out[km::kMouseButtons] = {};
@@ -178,6 +181,7 @@ HRESULT STDMETHODCALLTYPE HookGetDeviceData(IDirectInputDevice8A* dev, DWORD str
             uint8_t pressed = (e.data & 0x80) ? 0x80 : 0;
             if (src < km::kMouseBase) g_keys_raw[src] = pressed;
             else g_buttons_raw[src - km::kMouseBase] = pressed;
+            if (pressed) NoteKeyboardInput();
             const bool hidden = g_capture != Capture::Off;
             if (!(flags & DIGDD_PEEK)) StepCapture();
             if (hidden && pressed) continue;  // releases still go through, so no key sticks
@@ -223,7 +227,6 @@ void LoadKeyMap(const std::wstring& ini) {
     g_map.Reset();
     std::vector<wchar_t> buf(32768);
     DWORD len = GetPrivateProfileSectionW(L"KeyMap", buf.data(), static_cast<DWORD>(buf.size()), ini.c_str());
-    g_enabled = g_cfg.key_map != 0;
     for (const wchar_t* p = buf.data(); p < buf.data() + len && *p; p += wcslen(p) + 1) {
         std::string line = Narrow(p);
         size_t eq = line.find('=');
@@ -244,10 +247,9 @@ km::Map CurrentKeyMap() {
     return g_map;
 }
 
-void UseKeyMap(const km::Map& map, bool enabled) {
+void UseKeyMap(const km::Map& map) {
     std::lock_guard<std::mutex> lock(g_mutex);
     g_map = map;
-    g_enabled = enabled;
 }
 
 // Replaces the mappings in [KeyMap] and leaves its comments alone.
@@ -291,7 +293,7 @@ void HookDirectInput(void* di) {
     if (!di) return;
     void* previous = HookVtable(di, 3, reinterpret_cast<void*>(&HookCreateDevice));
     if (previous != reinterpret_cast<void*>(&HookCreateDevice)) o_CreateDevice = reinterpret_cast<CreateDevice_t>(previous);
-    Log("input: DirectInput hooked, %d key mappings%s", g_map.Count(), g_enabled ? "" : " (off)");
+    Log("input: DirectInput hooked, %d key mappings", g_map.Count());
 }
 
 }  // namespace sfx

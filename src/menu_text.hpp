@@ -11,6 +11,9 @@ struct MenuText {
 };
 
 constexpr MenuText kMenuText[] = {
+    // the entry in the game's OPTIONS page
+    {L"Options", L"Sudeki-Fix Options"},
+    {L"Options.Info", L"Display, graphics and key settings added by SudekiFix."},
     // settings page: name and help text (shown with F3)
     {L"WindowMode", L"Window Mode (restart)"},
     {L"WindowMode.Info", L"Borderless fills the screen. Takes effect the next time the game starts."},
@@ -26,12 +29,12 @@ constexpr MenuText kMenuText[] = {
     {L"FPSLimit.Info", L"The camera and physics of the game misbehave above 60."},
     {L"VoiceFix", L"Voice Speed Fix (restart)"},
     {L"VoiceFix.Info", L"Stops voices from playing too fast. Takes effect the next time the game starts."},
-    {L"KeyMap", L"Key Remapping"},
-    {L"KeyMap.Info", L"Uses the keys chosen on the following pages."},
+    {L"Keys", L"Custom Keys"},
+    {L"Keys.Info", L"Opens the list of keys. Restoring the defaults there turns custom keys off."},
     {L"Mods", L"Mods (restart)"},
     {L"Mods.Info", L"Loads the folders in SudekiFix\\mods. Takes effect the next time the game starts."},
-    // key pages
-    {L"Key.Info", L"Press left or right, then the new key. Esc keeps the old one."},
+    // key page
+    {L"Key.Info", L"Press Enter, then the new key. Esc keeps the old one. F4 restores all keys."},
     {L"Key.Forward", L"Move Forward"},
     {L"Key.Back", L"Move Back"},
     {L"Key.Left", L"Move Left"},
@@ -62,6 +65,9 @@ constexpr MenuText kMenuText[] = {
     // values
     {L"Value.On", L"On"},
     {L"Value.Off", L"Off"},
+    {L"Value.Open", L"Open"},
+    {L"Value.Default", L"Default"},
+    {L"Value.Custom", L"Custom"},
     {L"Value.Desktop", L"Desktop"},
     {L"Value.Fullscreen", L"Fullscreen"},
     {L"Value.Borderless", L"Borderless"},

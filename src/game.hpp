@@ -27,6 +27,9 @@ constexpr uintptr_t kOptionsVtable = 0x6d1cb4;
 constexpr uintptr_t kOptionsFillList = 0x51d9a0;   // stdcall(menu)
 constexpr uintptr_t kOptionsRefresh = 0x51e4a0;    // stdcall(menu)
 constexpr uintptr_t kListSelect = 0x57d3c0;        // thiscall(list, index)
+constexpr uintptr_t kListClear = 0x57d720;         // esi = list
+constexpr uintptr_t kListAdd = 0x57d7a0;           // stdcall(list, id, string*, -1, colour)
+constexpr uintptr_t kListColour = 0x73542c;        // colour of an entry that is not selected
 constexpr uintptr_t kWideAssign = 0x5b9fc0;        // edi = string, stack: const wchar_t*
 constexpr uintptr_t kPlaySound = 0x40b140;         // eax = name, esi = out, stack: sound manager
 constexpr uintptr_t kSoundManager = 0x808d1c;
@@ -35,6 +38,13 @@ constexpr uintptr_t kSndTick = 0x6ca748;           // "ui_tick"
 constexpr uintptr_t kSndFail = 0x6c6894;           // "UIQuickmenuFail"
 constexpr uintptr_t kSndUp = 0x6c67dc;             // "UINavigateUp"
 constexpr uintptr_t kSndDown = 0x6c67fc;           // "UINavigateDown"
+constexpr uintptr_t kSndEnter = 0x6ca7f4;          // "uimain_submenuenter"
+constexpr uintptr_t kSndLeave = 0x6ca734;          // "uimain_submenuleave"
+
+// Controller and button icons (see docs/TECHNICAL.md).
+constexpr uintptr_t kPadIconCheck = 0x68d3c0;      // return address of the XInputGetState call that picks the icon set
+constexpr uintptr_t kTextureChains = 0x763f68;     // 32 chains of texture records
+constexpr uintptr_t kTextureLock = 0x764018;       // CRITICAL_SECTION guarding them
 
 // Window class the renderer creates (0x68d970).
 constexpr const char* kRenderWindowClass = "Render Window";
@@ -57,9 +67,18 @@ constexpr Signature kMenuSignatures[] = {
     {0x51d9a0, {0x83, 0xec, 0x40, 0x53, 0x55, 0x8b, 0x6c, 0x24}, 8, 0},
     {0x51e4a0, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8, 0x83, 0xec}, 8, 0},
     {0x57d3c0, {0x53, 0x55, 0x56, 0x8b, 0xf1, 0x8b, 0x96, 0xb4}, 8, 0},
+    {0x57d720, {0x53, 0x55, 0x8d, 0x86, 0xb0, 0x00, 0x00, 0x00}, 8, 0},
+    {0x57d7a0, {0x83, 0xec, 0x08, 0x53, 0x8b, 0x5c, 0x24, 0x10}, 8, 0},
     {0x5b9fc0, {0x55, 0x8b, 0x6c, 0x24, 0x08, 0x85, 0xed, 0x0f}, 8, 0},
     {0x40b140, {0xc7, 0x06, 0x00, 0x00, 0x00, 0x00, 0x85, 0xc0}, 8, 0},
     {0x51d0a0, {0x53, 0x8b, 0xd9, 0x8b, 0x4c, 0x24, 0x08, 0x83}, 8, 0},
+};
+// Only controller hot-plugging and icons need these.
+constexpr Signature kPadSignatures[] = {
+    {0x68d3ba, {0xff, 0x15, 0x68, 0xa2, 0x69, 0x00}, 6, 2},        // call XInputGetState
+    {0x5c6dd0, {0xff, 0x15, 0x68, 0xa2, 0x69, 0x00}, 6, 2},        // call XInputGetState
+    {0x5d84e0, {0x56, 0x68, 0x18, 0x40, 0x76, 0x00}, 6, 2},        // push &texture lock
+    {0x5d84f8, {0x8b, 0x34, 0x85, 0x68, 0x3f, 0x76, 0x00}, 7, 3},  // mov esi, texture chains[eax]
 };
 
 }  // namespace sfx::game

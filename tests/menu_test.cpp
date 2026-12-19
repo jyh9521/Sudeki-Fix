@@ -22,6 +22,8 @@ namespace sfx {
 bool g_active = true;
 HMODULE g_self = nullptr;
 std::vector<std::wstring> ModDirs() { return {}; }
+static int g_keyboard_notes;
+void NoteKeyboardInput() { ++g_keyboard_notes; }
 }  // namespace sfx
 
 using namespace sfx;
@@ -71,7 +73,19 @@ static bool MapGame(const wchar_t* path) {
 static int g_applied;        // calls of the routine that applies the game's own values
 static int g_played_up, g_played_down;
 static __declspec(naked) void ApplyStub() { __asm { inc g_applied } __asm { ret } }
-static __declspec(naked) void StateStub() { __asm { mov [esi + 0x4c], edi } __asm { ret } }
+static void __cdecl SeeHelp();
+static __declspec(naked) void StateStub() {
+    __asm {
+        mov [esi + 0x4c], edi
+        cmp edi, 4
+        jne done
+        pushad
+        call SeeHelp
+        popad
+    done:
+        ret
+    }
+}
 static void __fastcall Nothing(void*, void*) {}
 static void __fastcall PlayAnim(void*, void*, int, DWORD anim) {
     if (anim == 10 || anim == 11) g_played_up = static_cast<int>(anim) - 10;
@@ -179,8 +193,15 @@ static void BuildMenu() {
     Global<void*>(0x7c3034) = g_text_manager;
     Global<void*>(0x7c2f8c) = g_idle.data();
     Global<int>(game::kSoundMute) = 1;
+    At<BYTE>(menu, 0x48) = 0;
+    reinterpret_cast<void(__fastcall*)(void*, void*)>(reinterpret_cast<void**>(GameAddr(game::kOptionsVtable))[4])(menu, nullptr);
+    reinterpret_cast<void(__stdcall*)(void*)>(GameAddr(game::kOptionsRefresh))(menu);
+}
+// What the game's build routine does with the list (0x51d90e).
+static void __fastcall BuildStub(void* menu, void*) {
+    At<BYTE>(menu, 0x48) = 1;
     reinterpret_cast<void(__stdcall*)(void*)>(GameAddr(game::kOptionsFillList))(menu);
-    reinterpret_cast<void(__fastcall*)(void*, void*, int)>(GameAddr(game::kListSelect))(list, nullptr, 0);
+    reinterpret_cast<void(__fastcall*)(void*, void*, int)>(GameAddr(game::kListSelect))(g_data.data() + 0x13f8, nullptr, 0);
 }
 
 static void** MenuVtable() { return reinterpret_cast<void**>(GameAddr(game::kOptionsVtable)); }
@@ -190,22 +211,46 @@ static void Press(int button) {
 static void Press(int button, int times) { while (times-- > 0) Press(button); }
 static void Update() { reinterpret_cast<void(__fastcall*)(void*, void*, float)>(MenuVtable()[2])(g_menu.data(), nullptr, 0.016f); }
 static int SelectedRow() { return At<int>(g_data.data(), 0x1480); }
+static int FirstRow() { return At<int>(g_data.data(), 0x13f8 + 0x7c); }
+static int Entries() { return At<int>(g_data.data(), 0x13f8 + 0xb4); }
 static std::wstring RowName(int row) {
     void** items = At<void**>(g_data.data(), 0x13f8 + 0xbc);
     return GameString(static_cast<BYTE*>(items[row]) + 8);
 }
-static std::wstring Help(int row) { return GameString(g_data.data() + (19 + row) * 0x64); }
-static std::wstring Value(int row) { return GameString(&g_widgets[row * 0x100] + 0x38); }
-static bool SliderShown(int row) { return At<int>(g_sliders[row], 0x1c) == 0; }
+// What the screen shows at this position, counted from the top.
+static std::wstring Value(int slot) { return GameString(&g_widgets[slot * 0x100] + 0x38); }
+static bool SliderShown(int slot) { return At<int>(g_sliders[slot], 0x1c) == 0; }
+static bool TextShown(int slot) { return At<int>(g_data.data(), 0xf78 + slot * 0x40 + 0x1c) == 0; }
+static int Highlight() {
+    int found = -1;
+    for (int i = 0; i < 9; ++i) if (At<int>(g_data.data(), i * 0x40 + 0x1c) == 0) found = found < 0 ? i : 99;
+    return found;
+}
+static std::wstring g_help_name, g_help_info;
+// The help window reads its texts by the selected row (0x51dea4).
+static void __cdecl SeeHelp() {
+    g_help_name = GameString(g_data.data() + (10 + SelectedRow()) * 0x64);
+    g_help_info = GameString(g_data.data() + (19 + SelectedRow()) * 0x64);
+}
 
+// The game's ten entries, drawn correctly for the current scroll position,
+// and its own stored texts, types and values unchanged.
 static bool NativePageIntact() {
     static const int types[9] = {0, 0, 0, 1, 1, 1, 1, 1, 0};
+    static const wchar_t* values[9] = {L"", L"", L"", L"Fast", L"Off", L"On", L"Normal", L"On", L""};
     for (int i = 0; i < 18; ++i) if (GameString(g_data.data() + (10 + i) * 0x64) != kNative[i]) return false;
+    if (Entries() != 10 || RowName(9) != L"Sudeki-Fix Options") return false;
+    const int first = FirstRow();
+    if (first < 0 || first > 1 || Highlight() != SelectedRow() - first) return false;
     for (int i = 0; i < 9; ++i) {
-        if (RowName(i) != kNative[i] || At<int>(g_menu.data(), 0xcc + i * 8) != types[i] || SliderShown(i) != (types[i] == 0)) return false;
+        if (RowName(i) != kNative[i] || At<int>(g_menu.data(), 0xcc + i * 8) != types[i]) return false;
         if (types[i] ? At<BYTE>(g_menu.data(), 0x114 + i * 4) != (i & 1) : At<float>(g_menu.data(), 0x114 + i * 4) != 0.5f) return false;
+        const int slot = i - first;
+        if (slot < 0) continue;
+        if (SliderShown(slot) != (types[i] == 0) || TextShown(slot) != (types[i] == 1)) return false;
+        if (types[i] && Value(slot) != values[i]) return false;
     }
-    return Value(4) == L"Off" && Value(5) == L"On" && Value(6) == L"Normal";
+    return first == 0 || (Value(8) == L"Open" && !SliderShown(8) && TextShown(8));
 }
 
 // ------------------------------------------------------ stand-in DirectInput
@@ -259,9 +304,10 @@ static std::vector<DWORD> Events(std::vector<std::pair<int, int>> in) {
 static void Reopen() {
     At<int>(g_menu.data(), 0x4c) = 3;
     reinterpret_cast<void(__fastcall*)(void*, void*, int)>(GameAddr(game::kListSelect))(g_data.data() + 0x13f8, nullptr, 0);
+    reinterpret_cast<void(__stdcall*)(void*)>(GameAddr(game::kOptionsRefresh))(g_menu.data());
 }
 
-enum { kAccept = 0, kBack = 1, kUp = 6, kDown = 7, kLeft = 8, kRight = 9, kInfo = 10, kRestore = 11 };
+enum { kAccept = 0, kBack = 1, kAccept2 = 2, kBack2 = 3, kUp = 6, kDown = 7, kLeft = 8, kRight = 9, kInfo = 10, kRestore = 11 };
 
 static LONG WINAPI OnCrash(EXCEPTION_POINTERS* e) {
     printf("FAIL crash %08lX at game address %08X (eip %08lX, access %08lX)\n", e->ExceptionRecord->ExceptionCode,
@@ -303,7 +349,8 @@ int wmain(int argc, wchar_t** argv) {
     VirtualProtect(MenuVtable(), 27 * 4, PAGE_READWRITE, &old);
     MenuVtable()[1] = reinterpret_cast<void*>(&DestroyStub);
     MenuVtable()[2] = reinterpret_cast<void*>(&UpdateStub);
-    MenuVtable()[4] = MenuVtable()[19] = reinterpret_cast<void*>(&Nothing);
+    MenuVtable()[4] = reinterpret_cast<void*>(&BuildStub);
+    MenuVtable()[19] = reinterpret_cast<void*>(&Nothing);
     MenuVtable()[6] = reinterpret_cast<void*>(&ActivateStub);
     void* input_before = MenuVtable()[11];
     CHECK(CheckGameVersion());
@@ -311,69 +358,90 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(MenuVtable()[11] != input_before);
     BuildMenu();
 
-    // The game's own page works as before.
-    Press(kDown);
-    Press(kUp);
-    CHECK(SelectedRow() == 0);
-    CHECK(NativePageIntact());
+    // OPTIONS has a tenth entry and scrolls to it; the game's nine still work.
+    CHECK(NativePageIntact() && SelectedRow() == 0 && FirstRow() == 0);
     CHECK(g_played_up == 0 && g_played_down == 1);
     Press(kDown, 8);
-    CHECK(SelectedRow() == 8);
-
-    // One more step down opens the settings page.
+    CHECK(SelectedRow() == 8 && FirstRow() == 0 && NativePageIntact());
     Press(kDown);
-    CHECK(SelectedRow() == 0);
-    CHECK(RowName(0) == L"Window Mode (restart)" && RowName(8) == L"Mods (restart)");
-    CHECK(Value(0) == L"Borderless" && Value(1) == L"Desktop" && Value(2) == L"4x" && Value(3) == L"16x");
-    CHECK(Value(5) == L"60" && Value(7) == L"On");
-    for (int i = 0; i < 9; ++i) CHECK(!SliderShown(i) && Help(i).size() > 20);
-    CHECK(g_played_up == 1 && g_played_down == 1);
-    CHECK(Global<int>(game::kSoundMute) == 1);
+    CHECK(SelectedRow() == 9 && FirstRow() == 1 && NativePageIntact());
+    CHECK(g_played_up == 1 && g_played_down == 0);
+    Press(kDown);
+    CHECK(SelectedRow() == 9 && NativePageIntact());
+    Press(kLeft);
+    Press(kRight);
+    CHECK(NativePageIntact());
+    Press(kUp, 4);
+    CHECK(SelectedRow() == 5 && FirstRow() == 1 && NativePageIntact());
+    Press(kRight);                                                        // a game value, changed while scrolled
+    CHECK(Value(4) == L"Off" && At<BYTE>(g_menu.data(), 0x114 + 5 * 4) == 0);
+    Press(kRight);
+    CHECK(NativePageIntact());
+    Press(kUp, 5);
+    CHECK(SelectedRow() == 0 && FirstRow() == 0 && NativePageIntact());
+    Press(kDown, 9);
+    Press(kInfo);
+    CHECK(g_help_name == L"Sudeki-Fix Options" && g_help_info.size() > 20 && At<int>(g_menu.data(), 0x4c) == 4);
+    At<int>(g_menu.data(), 0x4c) = 3;
+    CHECK(NativePageIntact());
 
-    // Changing values, then back to the game's page and cancel: nothing saved.
+    // Confirming it opens the settings page.
+    const int applied = g_applied;
+    Press(kAccept);
+    CHECK(At<int>(g_menu.data(), 0x4c) == 3 && g_applied == applied && SelectedRow() == 0 && Entries() == 9);
+    CHECK(RowName(0) == L"Window Mode (restart)" && RowName(7) == L"Custom Keys" && RowName(8) == L"Mods (restart)");
+    CHECK(Value(0) == L"Borderless" && Value(1) == L"Desktop" && Value(2) == L"4x" && Value(3) == L"16x");
+    CHECK(Value(5) == L"60" && Value(7) == L"Custom" && Value(8) == L"On");  // G=H is in the file
+    for (int i = 0; i < 9; ++i) CHECK(!SliderShown(i) && TextShown(i));
+    CHECK(g_played_up == 0 && g_played_down == 0 && Highlight() == 0);
+    CHECK(Global<int>(game::kSoundMute) == 1);
     Press(kRight);
     CHECK(Value(0) == L"Windowed");
     Press(kRight);
     CHECK(Value(0) == L"Fullscreen");
+    Press(kUp);
+    CHECK(SelectedRow() == 0);
     Press(kDown, 5);
     Press(kLeft);
-    CHECK(Value(5) == L"30");
-    Press(kUp, 6);
-    CHECK(SelectedRow() == 8 && NativePageIntact());
-    Press(kDown);
-    CHECK(Value(0) == L"Fullscreen" && Value(5) == L"30");
-    Press(kBack);
-    CHECK(At<int>(g_menu.data(), 0x4c) == 13 && NativePageIntact());
-    CHECK(ReadConfig(ini).fps_limit == 60 && g_cfg.fps_limit == 60);
-
-    // Help window and restore on our page stay on our page.
-    Reopen();
-    Press(kDown, 9);
-    CHECK(Value(5) == L"60");
-    Press(kDown, 5);
+    CHECK(Value(5) == L"30" && Highlight() == 5);
+    Press(kInfo);
+    CHECK(g_help_name == L"Frame Rate Limit" && SelectedRow() == 5);
+    At<int>(g_menu.data(), 0x4c) = 3;
+    Press(kRestore);
+    CHECK(Value(5) == L"60" && Value(0) == L"Borderless" && Value(7) == L"Custom" && At<int>(g_menu.data(), 0x4c) == 3);
     Press(kRight);
     CHECK(Value(5) == L"120");
-    Press(kRestore);
-    CHECK(Value(5) == L"60" && At<int>(g_menu.data(), 0x4c) == 3);
-    Press(kInfo);
-    CHECK(At<int>(g_menu.data(), 0x4c) == 4 && RowName(5) == L"Frame Rate Limit");
-    At<int>(g_menu.data(), 0x4c) = 3;
-    Press(kRight);
-    const int applied = g_applied;
-    Press(kAccept);
-    CHECK(At<int>(g_menu.data(), 0x4c) == 10 && g_applied == applied + 1 && NativePageIntact());
-    CHECK(ReadConfig(ini).fps_limit == 120 && g_cfg.fps_limit == 120);
 
-    // Key pages: last page is a dead end, capture swaps keys and saves them.
-    Reopen();
-    Press(kDown, 18);
-    CHECK(RowName(0) == L"Move Forward" && Value(0) == L"W" && Value(5) == L"SPACE" && Value(6) == L"MOUSE1");
+    // Going back returns to OPTIONS, not out of it, and keeps the change.
+    Press(kBack);
+    CHECK(At<int>(g_menu.data(), 0x4c) == 3 && SelectedRow() == 9 && NativePageIntact());
+    CHECK(ReadConfig(ini).fps_limit == 120 && g_cfg.fps_limit == 120);
+    Press(kBack);
+    CHECK(At<int>(g_menu.data(), 0x4c) == 13);
+
+    // Reopened with the last entry still selected: drawn scrolled.
+    At<int>(g_menu.data(), 0x4c) = 2;
+    reinterpret_cast<void(__stdcall*)(void*)>(GameAddr(game::kOptionsRefresh))(g_menu.data());
+    Update();
+    CHECK(NativePageIntact() && FirstRow() == 1);
+    At<int>(g_menu.data(), 0x4c) = 3;
+    Update();
+
+    // The key page is one scrolling list, opened from the settings page.
+    Press(kAccept);
+    Press(kDown, 7);
     Press(kRight);
+    CHECK(Entries() == 9);
+    Press(kAccept);
+    CHECK(Entries() == 27 && SelectedRow() == 0 && RowName(0) == L"Move Forward" && RowName(26) == L"Quick Skill 5");
+    CHECK(Value(0) == L"W" && Value(5) == L"SPACE" && Value(6) == L"MOUSE1");
+    CHECK(g_played_up == 0 && g_played_down == 1);
+    Press(kAccept);
     CHECK(Value(0) == L"Press a key");
     Press(kDown);
     CHECK(SelectedRow() == 0);
-    const int kW = 0x11, kI = 0x17, kRightArrow = 0xCD, kEsc = 0x01, kEnter = 0x1C;
-    CHECK(NoneDown(Frame({kRightArrow})) && Value(0) == L"Press a key");   // still held from opening the capture
+    const int kW = 0x11, kI = 0x17, kEsc = 0x01, kEnter = 0x1C, kP = 0x19;
+    CHECK(NoneDown(Frame({kEnter})) && Value(0) == L"Press a key");        // still held from opening the capture
     Frame({});
     CHECK(NoneDown(Frame({kEnter})) && Value(0) == L"Press a key");        // reserved key
     Frame({});
@@ -385,38 +453,77 @@ int wmain(int argc, wchar_t** argv) {
     Frame({});
     CHECK(NoneDown(Frame({kEsc})));                                        // Esc keeps the key
     Frame({});
-    CHECK(Value(0) == L"I" && RowName(0) == L"Move Forward");
-    Press(kDown, 30);
-    CHECK(SelectedRow() == 8 && RowName(8) == L"Quick Skill 5");
-    CHECK(g_played_up == 1 && g_played_down == 0);
+    CHECK(Value(0) == L"I");
     Press(kAccept);
-    CHECK(NativePageIntact());
-    CHECK(Frame({kI})[kW] == 0x80 && Frame({kI})[kI] == 0 && Frame({kW})[kI] == 0x80);
-    CHECK(Frame({0x22})[0x23] == 0x80);                                   // G=H from the file survived
+    Press(kBack);                                                          // a controller's B cancels
+    CHECK(Value(0) == L"I" && Entries() == 27);
     Frame({});
+    Press(kInfo);
+    CHECK(g_help_name == L"Move Forward" && SelectedRow() == 0);
+    At<int>(g_menu.data(), 0x4c) = 3;
+    Press(kDown, 40);
+    CHECK(SelectedRow() == 26 && FirstRow() == 18 && Highlight() == 8 && Value(8) == L"9" && Value(0) == L"1");
+    CHECK(g_played_up == 1 && g_played_down == 0);
+    Press(kUp, 10);
+    CHECK(SelectedRow() == 16 && FirstRow() == 16 && Highlight() == 0 && Value(0) == L"P");
+    Press(kAccept);
+    Frame({});
+    Frame({0x24});
+    Frame({});
+    CHECK(Value(0) == L"J");
+    Press(kBack);
+    CHECK(Entries() == 9 && SelectedRow() == 7 && Value(7) == L"Custom");
+    Press(kAccept2);                                                       // any confirm on this row opens the keys
+    CHECK(Entries() == 27);
+    Press(kBack2);
+    Press(kBack);
+    CHECK(SelectedRow() == 9 && NativePageIntact());
+    CHECK(Frame({kI})[kW] == 0x80 && Frame({kI})[kI] == 0 && Frame({kW})[kI] == 0x80);
+    CHECK(Frame({0x24})[kP] == 0x80 && Frame({0x22})[0x23] == 0x80);      // G=H from the file survived
+    Frame({});
+    CHECK(g_keyboard_notes > 0);
     // Several buffered events in one read arrive in order, remapped.
     CHECK((Events({{kI, 0x80}, {0x1E, 0x80}, {0x20, 0x80}, {kI, 0}}) == std::vector<DWORD>{0x11, 0x1E, 0x20, 0x11}));
 
     LoadConfig();
     CHECK(CurrentKeyMap().target[kI] == kW && CurrentKeyMap().target[kW] == kI && CurrentKeyMap().target[0x22] == 0x23);
-    std::string file;
-    if (FILE* f = _wfopen(ini.c_str(), L"rb")) {
-        char buf[4096];
-        file.assign(buf, fread(buf, 1, sizeof(buf), f));
-        fclose(f);
-    }
-    CHECK(file.find("; first comment") != std::string::npos && file.find("; mode comment") != std::string::npos &&
-          file.find("; keys comment") != std::string::npos);
+    auto contents = [&] {
+        std::string file;
+        if (FILE* f = _wfopen(ini.c_str(), L"rb")) {
+            char buf[4096];
+            file.assign(buf, fread(buf, 1, sizeof(buf), f));
+            fclose(f);
+        }
+        return file;
+    };
+    for (const char* comment : {"; first comment", "; mode comment", "; keys comment"}) CHECK(contents().find(comment) != std::string::npos);
+
+    // Restoring the keys turns the remapping off.
+    Press(kAccept);
+    Press(kDown, 7);
+    Press(kAccept);
+    Press(kRestore);
+    CHECK(Value(0) == L"W");
+    Press(kBack);
+    CHECK(Value(7) == L"Default");
+    Press(kBack);
+    CHECK(CurrentKeyMap().Empty() && Frame({kW})[kW] == 0x80 && contents().find("G=H") == std::string::npos);
+    Frame({});
 
     // Closing the menu any other way puts the game's page back.
-    Reopen();
+    Press(kAccept);
+    Press(kDown, 7);
+    Press(kAccept);
     Press(kDown, 12);
     reinterpret_cast<void(__fastcall*)(void*, void*, int)>(MenuVtable()[6])(g_menu.data(), nullptr, 0);
-    CHECK(NativePageIntact());
-    Reopen();
-    Press(kDown, 9);
+    CHECK(NativePageIntact() && SelectedRow() == 9);
+    Press(kAccept);
     reinterpret_cast<void(__fastcall*)(void*, void*)>(MenuVtable()[19])(g_menu.data(), nullptr);
     CHECK(NativePageIntact());
+    Reopen();
+    CHECK(NativePageIntact() && FirstRow() == 0);
+    Press(kAccept);                                                        // the game's own rows: save and leave
+    CHECK(At<int>(g_menu.data(), 0x4c) == 10);
 
     if (g_failed) {
         printf("%d of %d checks failed\n", g_failed, g_checks);

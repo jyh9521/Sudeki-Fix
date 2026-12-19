@@ -1,5 +1,5 @@
 # Build and package SudekiFix into dist\SudekiFix-<version>.zip
-param([string]$Version = "0.3.0")
+param([string]$Version = "0.4.0")
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 & (Join-Path $PSScriptRoot 'build.ps1')

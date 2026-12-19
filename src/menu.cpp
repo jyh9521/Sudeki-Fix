@@ -1,15 +1,16 @@
 // SudekiFix pages inside the game's own OPTIONS menu.
 //
-// The menu (class UILayerOptionsMenu) has exactly nine rows, each tied to one
-// of nine stored values, so rows cannot simply be appended. Instead the same
-// nine rows are reused as further pages: moving down from the last row opens
-// the next page. A page switch replaces the row names and help texts through
-// the game's own string routine and points every row at a text of ours; list,
-// highlight, help window, fades and sounds stay the game's. The nine stored
-// values of the game are never touched.
+// The menu (class UILayerOptionsMenu) has nine rows, each tied to one of nine
+// stored values. Its list box can hold more entries and scrolls, so OPTIONS
+// gets a tenth entry that opens a settings page; from there a row opens the
+// key page. Pages swap the entries of the list box. The game's refresh routine
+// only draws nine fixed rows, so it is run on what those rows should show at
+// the moment; the game's own values are put back right after. List, highlight,
+// help window, fades and sounds stay the game's.
 //
 // Only entries of the class's virtual table are replaced, no game code.
 #include <algorithm>
+#include <iterator>
 
 #include "game.hpp"
 #include "input.hpp"
@@ -20,8 +21,8 @@ namespace {
 
 namespace km = keymap;
 
-constexpr int kRows = 9;
-constexpr int kPages = 5;  // 0: the game's own rows, 1: settings, 2-4: keys
+constexpr int kRows = 9;   // rows on screen, and the game's own entries
+enum Page { kOptions, kSettingsPage, kKeysPage };
 
 // ---------------------------------------------------- layout of the menu
 // Offsets in UILayerOptionsMenu
@@ -37,8 +38,9 @@ constexpr size_t kTextSize = 0x64;
 constexpr size_t kFirstName = 10, kFirstInfo = 19, kFirstValueText = 0x1d;
 constexpr size_t kList = 0x13f8;
 // Offsets in the list box
-constexpr size_t kListRow = 0x88;
-constexpr size_t kListUp = 0xc0, kListDown = 0xc4, kListUpAnims = 0xec, kListDownAnims = 0xf4;
+constexpr size_t kListFirst = 0x7c;     // entry on the top row
+constexpr size_t kListRow = 0x88;       // selected entry
+constexpr size_t kListVisible = 0x98;
 
 constexpr int kPress = 5;  // input event kind
 constexpr int kStateBrowse = 3;
@@ -50,11 +52,40 @@ T& Field(void* base, size_t offset) { return *reinterpret_cast<T*>(static_cast<B
 BYTE* Data(void* menu) { return Field<BYTE*>(menu, kData); }
 BYTE* List(void* menu) { return Data(menu) + kList; }
 int Row(void* menu) { return Field<int>(List(menu), kListRow); }
+int First(void* menu) { return Field<int>(List(menu), kListFirst); }
+
+// A text as the game stores it: the flag bit marks text held in place.
+struct GameText {
+    uint32_t length;
+    wchar_t chars[(kTextSize - 4) / sizeof(wchar_t)];
+};
+static_assert(sizeof(GameText) == kTextSize, "GameText must match the game's text slots");
+
+void SetText(GameText* text, const std::wstring& value) {
+    wcsncpy_s(text->chars, value.c_str(), _TRUNCATE);
+    text->length = 0x80000000u | static_cast<uint32_t>(wcslen(text->chars));
+}
 
 // ------------------------------------------------------ calls into the game
 void FillList(void* menu) { reinterpret_cast<void(__stdcall*)(void*)>(GameAddr(game::kOptionsFillList))(menu); }
 void SelectRow(void* menu, int row) {
     reinterpret_cast<void(__fastcall*)(void*, void*, int)>(GameAddr(game::kListSelect))(List(menu), nullptr, row);
+}
+
+void AddEntry(void* menu, int index, const std::wstring& name) {
+    GameText text{};
+    SetText(&text, name);
+    const DWORD colour = *reinterpret_cast<DWORD*>(GameAddr(game::kListColour));
+    reinterpret_cast<void(__stdcall*)(void*, int, void*, int, DWORD)>(GameAddr(game::kListAdd))(List(menu), index, &text, -1, colour);
+}
+
+void ClearList(void* menu) {
+    const uintptr_t fn = GameAddr(game::kListClear);
+    void* list = List(menu);
+    __asm {
+        mov esi, list
+        call fn
+    }
 }
 
 void AssignText(void* string, const wchar_t* text) {
@@ -135,7 +166,8 @@ struct Setting {
     void (*change)(Config&, int dir);
 };
 
-const Setting kSettings[kRows] = {
+constexpr int kKeysRow = 7;
+const Setting kSettings[] = {
     {L"WindowMode",
      [](const Config& c) { return Text(c.mode == 0 ? L"Value.Fullscreen" : c.mode == 2 ? L"Value.Windowed" : L"Value.Borderless"); },
      [](Config& c, int d) { c.mode = (c.mode + d + 3) % 3; }},
@@ -157,7 +189,7 @@ const Setting kSettings[kRows] = {
     {L"FPSLimit", [](const Config& c) { return c.fps_limit > 0 ? std::to_wstring(c.fps_limit) : Text(L"Value.Off"); },
      [](Config& c, int d) { c.fps_limit = Step({0, 30, 60, 120, 144}, c.fps_limit, d); }},
     {L"VoiceFix", [](const Config& c) { return OnOff(c.relax_audio_cap); }, [](Config& c, int) { c.relax_audio_cap = !c.relax_audio_cap; }},
-    {L"KeyMap", [](const Config& c) { return OnOff(c.key_map); }, [](Config& c, int) { c.key_map = !c.key_map; }},
+    {L"Keys", nullptr, nullptr},  // opens the key page
     {L"Mods", [](const Config& c) { return OnOff(c.mods); }, [](Config& c, int) { c.mods = !c.mods; }},
 };
 
@@ -166,13 +198,13 @@ struct KeyRow {
     const wchar_t* id;
     int game_key;
 };
-constexpr KeyRow kKeyRows[kPages - 2][kRows] = {
-    {{L"Key.Forward", 0x11}, {L"Key.Back", 0x1F}, {L"Key.Left", 0x1E}, {L"Key.Right", 0x20}, {L"Key.Walk", 0x2A},
-     {L"Key.Block", 0x39}, {L"Key.Primary", km::kMouseBase}, {L"Key.Secondary", km::kMouseBase + 1}, {L"Key.Sweep", 0x13}},
-    {{L"Key.FirstPerson", 0x2F}, {L"Key.FirstPersonHold", 0x21}, {L"Key.ResetCamera", 0x12}, {L"Key.PrevCharacter", 0x3B},
-     {L"Key.NextCharacter", 0x3C}, {L"Key.QuickMenu", 0x10}, {L"Key.MainMenu", 0x32}, {L"Key.NextWeapon", 0x19}, {L"Key.PrevWeapon", 0x18}},
-    {{L"Key.QuickShot1", 0x02}, {L"Key.QuickShot2", 0x03}, {L"Key.QuickShot3", 0x04}, {L"Key.QuickShot4", 0x05},
-     {L"Key.QuickSkill1", 0x06}, {L"Key.QuickSkill2", 0x07}, {L"Key.QuickSkill3", 0x08}, {L"Key.QuickSkill4", 0x09}, {L"Key.QuickSkill5", 0x0A}},
+constexpr KeyRow kKeyRows[] = {
+    {L"Key.Forward", 0x11}, {L"Key.Back", 0x1F}, {L"Key.Left", 0x1E}, {L"Key.Right", 0x20}, {L"Key.Walk", 0x2A},
+    {L"Key.Block", 0x39}, {L"Key.Primary", km::kMouseBase}, {L"Key.Secondary", km::kMouseBase + 1}, {L"Key.Sweep", 0x13},
+    {L"Key.FirstPerson", 0x2F}, {L"Key.FirstPersonHold", 0x21}, {L"Key.ResetCamera", 0x12}, {L"Key.PrevCharacter", 0x3B},
+    {L"Key.NextCharacter", 0x3C}, {L"Key.QuickMenu", 0x10}, {L"Key.MainMenu", 0x32}, {L"Key.NextWeapon", 0x19}, {L"Key.PrevWeapon", 0x18},
+    {L"Key.QuickShot1", 0x02}, {L"Key.QuickShot2", 0x03}, {L"Key.QuickShot3", 0x04}, {L"Key.QuickShot4", 0x05},
+    {L"Key.QuickSkill1", 0x06}, {L"Key.QuickSkill2", 0x07}, {L"Key.QuickSkill3", 0x08}, {L"Key.QuickSkill4", 0x09}, {L"Key.QuickSkill5", 0x0A},
 };
 
 // ------------------------------------------------------------------- pages
@@ -186,20 +218,12 @@ struct Vtable {
 } o;
 
 int g_page;
+int g_state;               // the menu's state at the last update
 bool g_editing;            // g_edit and g_keys hold this visit's changes
 Config g_edit, g_saved;
 km::Map g_keys, g_saved_keys;
 int g_capture_row = -1;
 ULONGLONG g_capture_until;
-std::wstring g_original[2 * kRows];
-int g_original_types[2 * kRows];
-
-// A text as the game stores it: the flag bit marks text held in place.
-struct GameText {
-    uint32_t length;
-    wchar_t chars[(kTextSize - 4) / sizeof(wchar_t)];
-};
-static_assert(sizeof(GameText) == kTextSize, "GameText must match the game's text slots");
 BYTE g_value_buffer[(kRows + 1) * kTextSize];
 
 std::wstring ReadText(const BYTE* slot) {
@@ -208,85 +232,98 @@ std::wstring ReadText(const BYTE* slot) {
     return p ? p : L"";
 }
 
-std::wstring RowName(int page, int row) { return Text(page == 1 ? kSettings[row].id : kKeyRows[page - 2][row].id); }
-std::wstring RowInfo(int page, int row) { return Text(page == 1 ? std::wstring(kSettings[row].id) + L".Info" : L"Key.Info"); }
+int RowCount(int page) {
+    return page == kOptions ? kRows + 1 : page == kSettingsPage ? static_cast<int>(std::size(kSettings)) : static_cast<int>(std::size(kKeyRows));
+}
+
+// Is this entry one of ours (and not one of the game's nine)?
+bool Ours(int row) { return g_page != kOptions || row >= kRows; }
+
+std::wstring RowName(int page, int row) {
+    return Text(page == kOptions ? L"Options" : page == kSettingsPage ? kSettings[row].id : kKeyRows[row].id);
+}
+std::wstring RowInfo(int page, int row) { return page == kKeysPage ? Text(L"Key.Info") : Text((page == kOptions ? L"Options" : std::wstring(kSettings[row].id)) + L".Info"); }
 
 std::wstring RowValue(int page, int row) {
-    if (page == 1) return kSettings[row].show(g_edit);
+    if (page == kOptions) return Text(L"Value.Open");
+    if (page == kSettingsPage) {
+        if (row == kKeysRow) return Text(g_keys.Empty() ? L"Value.Default" : L"Value.Custom");
+        return kSettings[row].show(g_edit);
+    }
     if (row == g_capture_row) return Text(L"Value.PressKey");
-    const int key = g_keys.PhysicalFor(kKeyRows[page - 2][row].game_key);
+    const int key = g_keys.PhysicalFor(kKeyRows[row].game_key);
     return key == km::kNone ? Text(L"Value.NoKey") : Widen(km::Name(key).c_str());
 }
 
-// The refresh routine shows text number (first + value + 0x1d) of the data
-// block for a text row. Choosing "first" so that this lands on our buffer
-// makes it show our text; the buffer is aligned to the block's text grid.
-void PointRowsAtValues(void* menu) {
+// Needed whenever the rows on screen are not exactly the game's nine.
+bool NeedsRefresh(void* menu) {
+    return Field<BYTE>(menu, kBuilt) && Field<void*>(menu, kPanel) && (g_page != kOptions || First(menu) > 0);
+}
+
+// Runs the game's refresh routine on the entries now on screen. A text row
+// shows text number (first + value + 0x1d) of the data block. Choosing "first"
+// so that this lands on our buffer makes it show our text; the buffer is
+// aligned to the block's text grid.
+void Refresh(void* menu) {
+    auto refresh = reinterpret_cast<void(__stdcall*)(void*)>(GameAddr(game::kOptionsRefresh));
+    if (!NeedsRefresh(menu)) {
+        refresh(menu);
+        return;
+    }
+    int types[2 * kRows];
+    DWORD values[kRows];
+    memcpy(types, &Field<int>(menu, kRowType), sizeof(types));
+    memcpy(values, &Field<DWORD>(menu, kRowValue), sizeof(values));
+
     BYTE* data = Data(menu);
     uintptr_t at = reinterpret_cast<uintptr_t>(g_value_buffer);
     const uintptr_t grid = reinterpret_cast<uintptr_t>(data) % kTextSize;
     at += (grid + kTextSize - at % kTextSize) % kTextSize;
-    for (int row = 0; row < kRows; ++row, at += kTextSize) {
-        auto* text = reinterpret_cast<GameText*>(at);
-        const std::wstring value = RowValue(g_page, row);
-        wcsncpy_s(text->chars, value.c_str(), _TRUNCATE);
-        text->length = 0x80000000u | static_cast<uint32_t>(wcslen(text->chars));
+    const int first = First(menu), selected = Row(menu);
+    for (int i = 0; i < kRows; ++i, at += kTextSize) {
+        const int row = first + i;
+        int* type = &Field<int>(menu, kRowType + i * 8);
+        DWORD* value = &Field<DWORD>(menu, kRowValue + i * 4);
+        if (!Ours(row)) {
+            type[0] = types[row * 2];
+            type[1] = types[row * 2 + 1];
+            *value = values[row];
+            continue;
+        }
+        SetText(reinterpret_cast<GameText*>(at), row < RowCount(g_page) ? RowValue(g_page, row) : std::wstring());
         const int index = static_cast<int>(static_cast<intptr_t>(at - reinterpret_cast<uintptr_t>(data)) / static_cast<intptr_t>(kTextSize));
-        Field<int>(menu, kRowType + row * 8) = 1;
-        Field<int>(menu, kRowType + row * 8 + 4) =
-            index - static_cast<int>(kFirstValueText) - Field<BYTE>(menu, kRowValue + row * 4);
+        type[0] = 1;
+        type[1] = index - static_cast<int>(kFirstValueText);
+        *value = 0;
     }
-}
-
-// The list's own arrows only know about the rows of one page.
-void UpdateArrows(void* menu) {
-    BYTE* list = List(menu);
-    auto show = [](void* element, DWORD anim) {
-        if (!element || !anim) return;
-        void* player = Field<void*>(element, 0x34);
-        if (!player) return;
-        Field<BYTE>(element, 0x2e) = 1;
-        auto play = reinterpret_cast<void(__fastcall*)(void*, void*, int, DWORD)>((*static_cast<void***>(player))[12]);
-        play(player, nullptr, -1, anim);
-    };
-    show(Field<void*>(list, kListUp), Field<DWORD>(list, kListUpAnims + (g_page > 0) * 4));
-    show(Field<void*>(list, kListDown), Field<DWORD>(list, kListDownAnims + (g_page < kPages - 1) * 4));
-}
-
-void Refresh(void* menu) {
-    auto refresh = reinterpret_cast<void(__stdcall*)(void*)>(GameAddr(game::kOptionsRefresh));
-    if (g_page == 0) {
-        refresh(menu);
-        return;
-    }
-    PointRowsAtValues(menu);
-    // Rows 0 and 1 start a volume preview in the game's own page; suppress it.
-    Field<int>(menu, kLastRow) = Row(menu);
+    // The routine also starts the volume previews of the game's rows 0 and 1;
+    // the real selection has had its turn already.
+    Field<int>(List(menu), kListRow) = Field<int>(menu, kLastRow) = selected - first;
     int& mute = *reinterpret_cast<int*>(GameAddr(game::kSoundMute));
     const int before = mute;
     mute = 1;
     refresh(menu);
     mute = before;
+    Field<int>(List(menu), kListRow) = Field<int>(menu, kLastRow) = selected;
+    memcpy(&Field<int>(menu, kRowType), types, sizeof(types));
+    memcpy(&Field<DWORD>(menu, kRowValue), values, sizeof(values));
+}
+
+void Select(void* menu, int row) {
+    SelectRow(menu, row);
+    Refresh(menu);
 }
 
 void ShowPage(void* menu, int page, int row) {
-    BYTE* texts = Data(menu) + kFirstName * kTextSize;
-    if (g_page == 0 && page > 0) {
-        for (int i = 0; i < 2 * kRows; ++i) {
-            g_original[i] = ReadText(texts + i * kTextSize);
-            g_original_types[i] = Field<int>(menu, kRowType + i * 4);
-        }
-    }
-    for (int i = 0; i < 2 * kRows; ++i) {
-        const std::wstring text = page == 0 ? g_original[i] : i < kRows ? RowName(page, i) : RowInfo(page, i - kRows);
-        AssignText(texts + i * kTextSize, text.c_str());
-        if (page == 0) Field<int>(menu, kRowType + i * 4) = g_original_types[i];
-    }
     g_page = page;
-    FillList(menu);
-    SelectRow(menu, row);
-    Refresh(menu);
-    UpdateArrows(menu);
+    if (page == kOptions) {
+        FillList(menu);
+        AddEntry(menu, kRows, RowName(page, kRows));
+    } else {
+        ClearList(menu);
+        for (int i = 0; i < RowCount(page); ++i) AddEntry(menu, i, RowName(page, i));
+    }
+    Select(menu, row);
 }
 
 void BeginEditing() {
@@ -305,141 +342,175 @@ void Save() {
     // These can change while the game runs; the rest is read at the start.
     g_cfg.fps_limit = g_edit.fps_limit;
     g_cfg.anisotropy = g_edit.anisotropy;
-    UseKeyMap(g_keys, g_edit.key_map != 0);
+    UseKeyMap(g_keys);
 }
 
+void StopCapture() {
+    if (g_capture_row < 0) return;
+    CancelCapture();
+    g_capture_row = -1;
+}
+
+// Changes are kept however the pages are left.
 void LeavePages(void* menu) {
-    if (g_capture_row >= 0) {
-        CancelCapture();
-        g_capture_row = -1;
-    }
-    // Not row 0 or 1: selecting those would start a volume preview.
-    if (g_page > 0) ShowPage(menu, 0, kRows - 1);
+    StopCapture();
+    Save();
+    if (g_page != kOptions) ShowPage(menu, kOptions, kRows);
+}
+
+// Lets the game open its help window on one of our entries: the window reads
+// the name and help text stored for the selected row.
+void ShowHelp(void* menu, int kind, int extra) {
+    const int row = Row(menu);
+    BYTE* name = Data(menu) + kFirstName * kTextSize;
+    BYTE* info = Data(menu) + kFirstInfo * kTextSize;
+    const std::wstring old_name = ReadText(name), old_info = ReadText(info);
+    AssignText(name, RowName(g_page, row).c_str());
+    AssignText(info, RowInfo(g_page, row).c_str());
+    Field<int>(List(menu), kListRow) = 0;
+    o.input(menu, nullptr, kind, kInfo, extra);
+    Field<int>(List(menu), kListRow) = row;
+    AssignText(name, old_name.c_str());
+    AssignText(info, old_info.c_str());
 }
 
 bool HandlePress(void* menu, int button) {  // true: done, the game need not see it
     const int row = Row(menu);
-    if (g_capture_row >= 0) return true;
-    switch (button) {
-        case kAccept: case kAccept2:
-            Save();
-            LeavePages(menu);
-            return false;
-        case kBack: case kBack2:
-            g_editing = false;
-            LeavePages(menu);
-            return false;
-        case kDown:
-            if (row == kRows - 1 && g_page < kPages - 1) {
-                BeginEditing();
-                ShowPage(menu, g_page + 1, 0);
-                PlayUiSound(game::kSndDown);
-                return true;
-            }
-            break;
-        case kUp:
-            if (row == 0 && g_page > 0) {
-                ShowPage(menu, g_page - 1, kRows - 1);
-                PlayUiSound(game::kSndUp);
-                return true;
-            }
-            break;
-        default: break;
-    }
-    if (g_page == 0) return false;
-    switch (button) {
-        case kUp: case kDown: {
-            const int next = row + (button == kUp ? -1 : 1);
-            if (next < 0 || next >= kRows) {
-                PlayUiSound(game::kSndFail);
-                return true;
-            }
-            SelectRow(menu, next);
+    const bool accept = button == kAccept || button == kAccept2;
+    const bool back = button == kBack || button == kBack2;
+    if (g_capture_row >= 0) {  // the keyboard is hidden now, so this is a controller
+        if (back) {
+            StopCapture();
             Refresh(menu);
-            UpdateArrows(menu);
-            PlayUiSound(button == kUp ? game::kSndUp : game::kSndDown);
+            PlayUiSound(game::kSndLeave);
+        }
+        return true;
+    }
+    if (!Ours(row)) return false;
+
+    if (g_page == kOptions) {
+        if (accept) {
+            BeginEditing();
+            ShowPage(menu, kSettingsPage, 0);
+            PlayUiSound(game::kSndEnter);
             return true;
         }
-        case kLeft: case kRight:
-            if (g_page == 1) {
-                kSettings[row].change(g_edit, button == kLeft ? -1 : 1);
-            } else {
-                g_capture_row = row;
-                g_capture_until = GetTickCount64() + 10000;
-                BeginCapture();
-            }
-            Refresh(menu);
-            PlayUiSound(game::kSndTick);
-            return true;
-        case kRestore:
-            if (g_page == 1) {
-                const Config defaults;
-                g_edit = defaults;
-                g_edit.log = g_saved.log;
-            } else {
-                g_keys.Reset();
-            }
-            Refresh(menu);
-            PlayUiSound(game::kSndTick);
-            return true;
-        default: return false;  // the help window works on our texts
+        if (button != kLeft && button != kRight) return false;
+        PlayUiSound(game::kSndFail);  // the game would change a value that does not exist
+        return true;
     }
+
+    if (button == kUp || button == kDown) {
+        const int next = row + (button == kUp ? -1 : 1);
+        if (next < 0 || next >= RowCount(g_page)) {
+            PlayUiSound(game::kSndFail);
+        } else {
+            Select(menu, next);
+            PlayUiSound(button == kUp ? game::kSndUp : game::kSndDown);
+        }
+        return true;
+    }
+    const bool change = button == kLeft || button == kRight;
+    if (g_page == kSettingsPage) {
+        if (row == kKeysRow && accept) {
+            ShowPage(menu, kKeysPage, 0);
+            PlayUiSound(game::kSndEnter);
+        } else if (accept || back) {
+            LeavePages(menu);
+            PlayUiSound(game::kSndLeave);
+        } else if (change && row == kKeysRow) {
+            PlayUiSound(game::kSndFail);
+        } else if (change) {
+            kSettings[row].change(g_edit, button == kLeft ? -1 : 1);
+            Refresh(menu);
+            PlayUiSound(game::kSndTick);
+        } else if (button == kRestore) {
+            g_edit = Config();
+            g_edit.log = g_saved.log;
+            Refresh(menu);
+            PlayUiSound(game::kSndTick);
+        } else {
+            return false;
+        }
+        return true;
+    }
+    if (accept || change) {
+        g_capture_row = row;
+        g_capture_until = GetTickCount64() + 10000;
+        BeginCapture();
+        Refresh(menu);
+        PlayUiSound(game::kSndTick);
+    } else if (back) {
+        ShowPage(menu, kSettingsPage, kKeysRow);
+        PlayUiSound(game::kSndLeave);
+    } else if (button == kRestore) {
+        g_keys.Reset();
+        Refresh(menu);
+        PlayUiSound(game::kSndTick);
+    } else {
+        return false;
+    }
+    return true;
 }
 
 // ------------------------------------------------------------------- hooks
 int __fastcall OnInput(void* menu, void*, int kind, int button, int extra) {
-    if (kind == kPress && Field<int>(menu, kState) == kStateBrowse && HandlePress(menu, button)) {
+    const bool browsing = kind == kPress && Field<int>(menu, kState) == kStateBrowse;
+    if (browsing && HandlePress(menu, button)) {
         return o.input(menu, nullptr, kind, 4, extra);  // unused button: only resets the idle timer
     }
+    if (browsing && button == kInfo && Ours(Row(menu))) {
+        ShowHelp(menu, kind, extra);
+        return 0;
+    }
     const int result = o.input(menu, nullptr, kind, button, extra);
-    if (kind == kPress && Field<int>(menu, kState) == kStateBrowse) UpdateArrows(menu);
+    if (kind == kPress && NeedsRefresh(menu)) Refresh(menu);  // the game drew its rows unscrolled
     return result;
 }
 
 void __fastcall OnUpdate(void* menu, void*, float dt) {
     if (g_capture_row >= 0) {
         int key = km::kNone;
-        if (CaptureDone(&key)) {
-            if (key != km::kNone) {
-                g_keys.Bind(kKeyRows[g_page - 2][g_capture_row].game_key, key);
-                g_edit.key_map = 1;
-            }
+        const bool done = CaptureDone(&key);
+        if (done || GetTickCount64() > g_capture_until) {
+            if (done && key != km::kNone) g_keys.Bind(kKeyRows[g_capture_row].game_key, key);
+            if (!done) CancelCapture();
             g_capture_row = -1;
             Refresh(menu);
-            PlayUiSound(game::kSndTick);
-        } else if (GetTickCount64() > g_capture_until) {
-            CancelCapture();
-            g_capture_row = -1;
-            Refresh(menu);
+            if (done) PlayUiSound(game::kSndTick);
         }
     }
     o.update(menu, nullptr, dt);
+    const int state = Field<int>(menu, kState);
+    if (state != g_state && state != 0 && NeedsRefresh(menu)) Refresh(menu);  // the game redraws its rows on opening
+    g_state = state;
 }
 
 void __fastcall OnBuild(void* menu, void*) {
     const bool first = !Field<BYTE>(menu, kBuilt);
     o.build(menu, nullptr);
-    if (first) UpdateArrows(menu);
+    if (!first) return;
+    int& visible = Field<int>(List(menu), kListVisible);
+    if (visible > kRows) visible = kRows;
+    AddEntry(menu, kRows, RowName(kOptions, kRows));
+    SelectRow(menu, 0);
 }
 
 void __fastcall OnActivate(void* menu, void*, int on) {
-    if (g_page > 0 && Field<BYTE>(menu, kBuilt) && Field<void*>(menu, kPanel)) LeavePages(menu);
-    g_editing = false;
+    if (Field<BYTE>(menu, kBuilt) && Field<void*>(menu, kPanel)) LeavePages(menu);
     o.activate(menu, nullptr, on);
 }
 
 // The game may free its widgets without closing the menu first.
 void __fastcall OnDropWidgets(void* menu, void*) {
     if (Field<void*>(menu, kPanel)) LeavePages(menu);
-    g_editing = false;
     o.drop_widgets(menu, nullptr);
 }
 
 void* __fastcall OnDestroy(void* menu, void*, int flags) {
-    if (g_capture_row >= 0) CancelCapture();
-    g_capture_row = -1;
-    g_page = 0;
-    g_editing = false;
+    StopCapture();
+    Save();
+    g_page = kOptions;
     return o.destroy(menu, nullptr, flags);
 }
 

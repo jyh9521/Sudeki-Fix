@@ -6,7 +6,7 @@
 namespace sfx {
 
 keymap::Map CurrentKeyMap();
-void UseKeyMap(const keymap::Map& map, bool enabled);
+void UseKeyMap(const keymap::Map& map);
 bool WriteKeyMap(const std::wstring& ini, const keymap::Map& map);
 
 // Wait for the user to press a key or mouse button. CaptureDone() turns true
