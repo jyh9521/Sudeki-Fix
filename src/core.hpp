@@ -8,7 +8,7 @@
 
 #include "../include/sudekifix_api.h"
 
-#define SUDEKIFIX_VERSION "0.8.0"
+#define SUDEKIFIX_VERSION "0.8.1"
 
 namespace sfx {
 
@@ -62,7 +62,6 @@ bool CheckQuitCode();
 bool CheckShadowCode();
 bool CheckTextImageCode();
 bool CheckMainLoopCode();
-bool CheckDialogueCode();
 bool CheckCameraCode();
 bool CheckCameraSpringCode();
 bool CheckVoiceCode();

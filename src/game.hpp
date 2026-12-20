@@ -73,12 +73,6 @@ constexpr uintptr_t kGameSpeed = 0x808da0;           // CGameSpeed*
 constexpr uintptr_t kWorld = 0x808d10;               // CWorld*
 constexpr uintptr_t kMainLoopPeek = 0x68dbf1;        // after the first PeekMessageA of a frame
 
-// Conversations, class UILayerDialog (see docs/TECHNICAL.md).
-constexpr uintptr_t kDialogVtable = 0x6cb2b4;
-constexpr uintptr_t kDialog = 0x7c2f94;              // its only instance
-constexpr uintptr_t kSpeech = 0x808d3c;              // CSpeech*
-constexpr uintptr_t kSpeechStop = 0x413ee0;          // thiscall, exported as CSpeech::Stop
-
 // Cameras (see docs/TECHNICAL.md).
 constexpr uintptr_t kCameraManager = 0x7c2f30;       // CCameraManager*
 constexpr uintptr_t kCameraSets = 0x7c3018;          // list of the sets read from camera.cfg
@@ -157,19 +151,6 @@ constexpr Signature kMainLoopSignatures[] = {
     {0x49cb4d, {0x83, 0x7d, 0x44, 0x00}, 4, 0},                          // main menu enabled
     {0x427480, {0x8a, 0x41, 0x28, 0xc3}, 4, 0},                          // CGameSpeed::IsGamePaused
 };
-// Only conversations need these.
-constexpr Signature kDialogueSignatures[] = {
-    {0x4a3250, {0x53, 0x8b, 0x5c, 0x24, 0x08, 0x55, 0x8b, 0x6c}, 8, 0},  // input
-    {0x4a327c, {0x8a, 0x87, 0xb8, 0x06, 0x00, 0x00}, 6, 0},              // its flags
-    {0x4a3299, {0x8b, 0x77, 0x4c, 0x8d, 0x46, 0xfe}, 6, 0},              // and the state
-    {0x4a2ca0, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8, 0x83, 0xec}, 8, 0},  // update
-    {0x4a44a7, {0x80, 0xa7, 0xb9, 0x06, 0x00, 0x00, 0xfd}, 7, 0},        // leaving "press to continue"
-    {0x413ee0, {0x53, 0x56, 0x8b, 0xf1, 0x8b, 0x9e, 0xe0, 0x03}, 8, 0},  // CSpeech::Stop
-    {0x4155eb, {0x83, 0x7a, 0x74, 0x00, 0x74, 0x23, 0x8b, 0x42}, 8, 0},  // CSpeech::IsTalking
-    {0x41561a, {0x83, 0xb9, 0xc8, 0x00, 0x00, 0x00, 0x02}, 7, 0},
-    {0x5223f0, {0x51, 0xdb, 0x41, 0x34, 0xd9, 0x1c, 0x24, 0xd9}, 8, 0},  // a text writes itself
-};
-
 // Only the view angle and the camera distance need these.
 constexpr Signature kCameraSignatures[] = {
     {0x4e8360, {0x51, 0x53, 0x56, 0x8b, 0xf0, 0x83, 0x7e, 0x3c}, 8, 0},

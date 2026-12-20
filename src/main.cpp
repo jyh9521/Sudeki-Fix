@@ -5,7 +5,6 @@
 
 #include "camera.hpp"
 #include "core.hpp"
-#include "dialogue.hpp"
 #include "mainloop.hpp"
 #include "padicons.hpp"
 #include "quit.hpp"
@@ -62,7 +61,6 @@ void Start(HMODULE self) {
     sfx::InstallMenu();
     sfx::InstallQuit(GetModuleHandleW(nullptr));
     sfx::InstallMainLoop(GetModuleHandleW(nullptr));
-    sfx::InstallDialogue();
     sfx::InstallCamera();
     sfx::InstallSubtitles(GetModuleHandleW(nullptr));
 }

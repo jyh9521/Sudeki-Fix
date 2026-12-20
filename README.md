@@ -17,7 +17,6 @@
 | 语音速度修复 | 相当于加了 `-relax_audio_cap` 启动参数 |
 | 游戏内设置 | 在游戏自带的 OPTIONS 菜单里直接改上面的选项和按键，见下文 |
 | 按键映射 | 在 OPTIONS 菜单里改，或在 `SudekiFix.ini` 的 `[KeyMap]` 里写 `实际按键=游戏按键`，可以互换、禁用按键，鼠标键和键盘键也能互相映射 |
-| 对话逐句推进 | 一句话还在逐字显示时按确认键（手柄 A、键盘空格），立刻显示完整的这一句并停住，再按一下才到下一句。原版按一次会把后面的对话全部快进。不按键时与原版相同，语音说完自动到下一句 |
 | 阴影分辨率 | 原版的阴影贴图是 512 和 1024，默认提高到 4096，阴影边缘更细；可在设置页改回原版 |
 | 文本里的图标 | 对白、教程里的按键图标按文本指定的宽度绘制；原版按图片原尺寸画，扳机、十字键、Back 会大一倍 |
 | 手柄 | 启动游戏后再连接手柄也能用；界面上的按键图标跟随最后使用的设备，用手柄时显示手柄图标，用键盘操作时显示键盘图标；截图、切换窗口的快捷键和鼠标点击不会切换图标 |
@@ -80,7 +79,7 @@ build\menu_test.exe "<游戏目录>\SUDEKI.exe"                   # 离线检查
 build\pad_test.exe "<游戏目录>\SUDEKI.exe"                    # 离线检查手柄与按键图标
 build\quit_test.exe "<游戏目录>\SUDEKI.exe"                   # 离线检查 Alt+F4
 build\render_test.exe "<游戏目录>\SUDEKI.exe"                 # 离线检查阴影与文本里的图片
-build\dialogue_test.exe "<游戏目录>\SUDEKI.exe"               # 离线检查对话
+build\mainloop_test.exe "<游戏目录>\SUDEKI.exe"               # 离线检查主循环
 build\camera_test.exe "<游戏目录>\SUDEKI.exe"                 # 离线检查视野、镜头距离和高帧率修复
 build\subtitles_test.exe "<游戏目录>\SUDEKI.exe"              # 离线检查字幕
 powershell -ExecutionPolicy Bypass -File tools/package.ps1   # dist\SudekiFix-<版本>.zip
