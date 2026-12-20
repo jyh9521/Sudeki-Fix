@@ -179,7 +179,8 @@ bool CheckPadCode() { return CheckFeature(game::kPadSignatures, "controller left
 bool CheckQuitCode() { return CheckFeature(game::kQuitSignatures, "Alt+F4 left to the game"); }
 bool CheckShadowCode() { return CheckFeature(game::kShadowSignatures, "shadows left to the game"); }
 bool CheckTextImageCode() { return CheckFeature(game::kTextImageSignatures, "pictures in text left to the game"); }
-bool CheckQuickSaveCode() { return CheckFeature(game::kQuickSaveSignatures, "quick save disabled"); }
+bool CheckMainLoopCode() { return CheckFeature(game::kMainLoopSignatures, "camera and button settings without effect"); }
+bool CheckDialogueCode() { return CheckFeature(game::kDialogueSignatures, "conversations left to the game"); }
 bool CheckVoiceCode() { return CheckFeature(game::kVoiceSignatures, "no subtitles for voices"); }
 bool CheckCameraSpringCode() { return CheckFeature(game::kCameraSpringSignatures, "camera springs left to the game"); }
 bool CheckCameraCode() { return CheckFeature(game::kCameraSignatures, "cameras left to the game"); }

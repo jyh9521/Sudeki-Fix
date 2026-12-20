@@ -2,9 +2,10 @@
 //
 // Everything the game's cameras do comes from camera.cfg: named sets of up to
 // 207 values, each set naming a parent for the values it leaves out. The sets
-// stay in memory from the start of the game to its end, so the angles and
-// distances in them are scaled there. Cutscenes bring their own lens and are
-// not affected. A camera copies its set when it is switched to it, so after a
+// stay in memory, so the angles and distances in them are scaled there. While
+// one camera turns into another the game blends their sets into a temporary
+// one, each frame anew from those two; it is scaled already and left alone.
+// Cutscenes bring their own lens and are not affected. A camera copies its set when it is switched to it, so after a
 // change the active cameras are given their sets once more, with the routine
 // the game uses for that.
 #include "camera.hpp"
@@ -13,7 +14,7 @@
 #include <map>
 
 #include "game.hpp"
-#include "quicksave.hpp"
+#include "mainloop.hpp"
 
 namespace sfx {
 namespace {
@@ -30,7 +31,7 @@ struct Record {
     uint32_t unused;
     Set* set;
     uint32_t unused2;
-    uint32_t users;  // times 4; the low bits are flags
+    uint32_t users;  // times 4; the low bits are flags, 2: temporary
 };
 struct Set {
     uint32_t unused;
@@ -61,9 +62,25 @@ float* Own(Set* set, int key) {
     return set->values + at;
 }
 
-std::map<float*, float> g_original;
+struct Value {
+    float original, written;
+};
+std::map<float*, Value> g_values;
+float* g_mark;  // one of the values written last
+float g_mark_value;
 
-float Original(float* value) { return g_original.emplace(value, *value).first->second; }
+// A value that is not the one written here was read from the file again.
+float Original(float* value) {
+    Value& v = g_values.emplace(value, Value{*value, *value}).first->second;
+    if (*value != v.written) v = {*value, *value};
+    return v.original;
+}
+
+void Write(float* value, float scaled) {
+    g_values[value].written = *value = scaled;
+    g_mark = value;
+    g_mark_value = scaled;
+}
 
 float Inherited(Set* set, int key, float fallback) {
     for (int depth = 0; set && depth < 32; ++depth) {
@@ -84,16 +101,16 @@ float ScaleAngle(float angle, int fov) {
 
 void ScaleSet(Set* set, int fov, float distance) {
     for (int key : kViewAngles) {
-        if (float* v = Own(set, key)) *v = ScaleAngle(Original(v), fov);
+        if (float* v = Own(set, key)) Write(v, ScaleAngle(Original(v), fov));
     }
     for (const Distances& d : kDistances) {
         for (int key : {d.min, d.max, d.abs_max, d.normal, d.min_height_distance}) {
-            if (float* v = Own(set, key)) *v = Original(v) * distance;
+            if (float* v = Own(set, key)) Write(v, Original(v) * distance);
         }
         // Heights grow from the point looked at, which keeps the slope.
         const float target = Inherited(set, d.target_height, 1.5f);
         for (int key : {d.height_at_min, d.height_at_max}) {
-            if (float* v = Own(set, key)) *v = target + (Original(v) - target) * distance;
+            if (float* v = Own(set, key)) Write(v, target + (Original(v) - target) * distance);
         }
     }
 }
@@ -110,7 +127,7 @@ void __fastcall My_FollowCameraStep(void* self, void*, void* state) {
 }
 
 bool g_ready;
-Record* g_scaled_head;
+void* g_block;  // the file the sets were in when they were scaled
 int g_fov, g_distance = 100;
 bool g_apply;
 
@@ -141,13 +158,18 @@ void UpdateCamera() {
     const int fov = g_cfg.fov <= 0 ? 0 : g_cfg.fov < 40 ? 40 : g_cfg.fov > 120 ? 120 : g_cfg.fov;
     const int distance = g_cfg.camera_distance < 50 ? 50 : g_cfg.camera_distance > 300 ? 300 : g_cfg.camera_distance;
     const bool changed = fov != g_fov || distance != g_distance;
-    if (changed || (head != g_scaled_head && (fov || distance != 100))) {
-        g_scaled_head = head;
+    void* block = Global<void*>(game::kCameraFile);
+    if (changed || ((fov || distance != 100) && (block != g_block || (g_mark && *g_mark != g_mark_value)))) {
+        g_block = block;
         g_fov = fov;
         g_distance = distance;
         g_apply = true;
         int n = 0;
-        for (Record* r = head; r; r = r->next, ++n) ScaleSet(r->set, fov, distance / 100.0f);
+        for (Record* r = head; r; r = r->next) {
+            if (r->users & 2) continue;
+            ScaleSet(r->set, fov, distance / 100.0f);
+            ++n;
+        }
         Log("camera: %d settings, view angle %d, distance %d%%", n, fov ? fov : 60, distance);
     }
     if (g_apply && PlayerInControl()) {

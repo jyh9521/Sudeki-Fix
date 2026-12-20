@@ -65,27 +65,24 @@ constexpr uintptr_t kTextureVtables[] = {0x6dd80c, 0x6dd7bc};
 constexpr uintptr_t kTextureSize = 0x5d6780;
 constexpr uintptr_t kTextImageSizeReturn = 0x522b71; // after the call that draws <img>
 
-// Saving, loading and what decides whether the player is in control (see
-// docs/TECHNICAL.md).
+// What decides whether the player is in control (see docs/TECHNICAL.md).
 constexpr uintptr_t kPlayers = 0x808d94;             // CGroupPlayers*
 constexpr uintptr_t kUi = 0x808d1c;
 constexpr uintptr_t kIngameMenus = 0x7c2f88;         // UILayerIngameMenus*
 constexpr uintptr_t kGameSpeed = 0x808da0;           // CGameSpeed*
 constexpr uintptr_t kWorld = 0x808d10;               // CWorld*
-constexpr uintptr_t kPaths = 0x808db0;
-constexpr uintptr_t kPathStrings = 0x809e44;
-constexpr uintptr_t kSpawnPosition = 0x7ca4f4;       // where a loaded game starts, three floats
-constexpr uintptr_t kSaveList = 0x74b320;            // state, entries, the save "continue" uses, count
-constexpr size_t kSaveEntrySize = 0x2c8;
-constexpr uintptr_t kSaveListClear = 0x4fefc0;
-constexpr uintptr_t kSaveGame = 0x4ff030;            // stdcall(name), returns 0 or an error
-constexpr uintptr_t kLoadGameSave = 0x501690;        // cdecl(index), exported as LoadGameSave
-constexpr uintptr_t kLoadSelected = 0x484650;        // stdcall(UILayerSave*)
 constexpr uintptr_t kMainLoopPeek = 0x68dbf1;        // after the first PeekMessageA of a frame
+
+// Conversations, class UILayerDialog (see docs/TECHNICAL.md).
+constexpr uintptr_t kDialogVtable = 0x6cb2b4;
+constexpr uintptr_t kDialog = 0x7c2f94;              // its only instance
+constexpr uintptr_t kSpeech = 0x808d3c;              // CSpeech*
+constexpr uintptr_t kSpeechStop = 0x413ee0;          // thiscall, exported as CSpeech::Stop
 
 // Cameras (see docs/TECHNICAL.md).
 constexpr uintptr_t kCameraManager = 0x7c2f30;       // CCameraManager*
 constexpr uintptr_t kCameraSets = 0x7c3018;          // list of the sets read from camera.cfg
+constexpr uintptr_t kCameraFile = 0x7c3020;          // camera.cfg in memory, the sets are in it
 constexpr uintptr_t kCameraUseSet = 0x4e8360;        // eax = camera, stack: counted reference
 // Methods of the sound banks: 1 number of a cue by name, 5 play, 6 stop.
 constexpr uintptr_t kSoundBankTable = 0x6e1f68;
@@ -153,20 +150,24 @@ constexpr Signature kTextImageSignatures[] = {
     {0x5d6780, {0x53, 0x56, 0x57, 0x8b, 0xf9, 0x8b, 0x77, 0x04}, 8, 0},  // the size function
 };
 
-// Only quick save and quick load need these.
-constexpr Signature kQuickSaveSignatures[] = {
-    {0x4ff030, {0x81, 0xec, 0x48, 0x0c, 0x00, 0x00, 0x53, 0x55}, 8, 0},
-    {0x484656, {0x81, 0xec, 0xdc, 0x00, 0x00, 0x00, 0x53, 0x56}, 8, 0},
-    {0x4848ba, {0x8b, 0x87, 0xb8, 0x00, 0x00, 0x00}, 6, 0},              // the selected save
-    {0x484664, {0x83, 0xbf, 0x60, 0x04, 0x00, 0x00, 0x03}, 7, 0},
-    {0x501697, {0x56, 0x0f, 0xb7, 0x35, 0x2c, 0xb3, 0x74, 0x00}, 8, 4},
-    {0x4fefc0, {0xa1, 0x20, 0xb3, 0x74, 0x00, 0x85, 0xc0}, 7, 1},
-    {0x501bff, {0xd9, 0x05, 0xf4, 0xa4, 0x7c, 0x00}, 6, 2},              // the position goes into the save
-    {0x68dbea, {0x8d, 0x44, 0x24, 0x5c, 0x50, 0xff, 0xd7, 0x85}, 8, 0},  // main loop, call PeekMessageA
+// The main loop and what decides whether the player is in control.
+constexpr Signature kMainLoopSignatures[] = {
+    {0x68dbea, {0x8d, 0x44, 0x24, 0x5c, 0x50, 0xff, 0xd7, 0x85}, 8, 0},  // call PeekMessageA
     {0x41d8b0, {0xa1, 0x8c, 0x2f, 0x7c, 0x00, 0x85, 0xc0}, 7, 1},
     {0x49cb4d, {0x83, 0x7d, 0x44, 0x00}, 4, 0},                          // main menu enabled
-    {0x404fa0, {0x8a, 0x81, 0xd4, 0x00, 0x00, 0x00, 0xc3}, 7, 0},        // CGroupPlayers::InCombat
     {0x427480, {0x8a, 0x41, 0x28, 0xc3}, 4, 0},                          // CGameSpeed::IsGamePaused
+};
+// Only conversations need these.
+constexpr Signature kDialogueSignatures[] = {
+    {0x4a3250, {0x53, 0x8b, 0x5c, 0x24, 0x08, 0x55, 0x8b, 0x6c}, 8, 0},  // input
+    {0x4a327c, {0x8a, 0x87, 0xb8, 0x06, 0x00, 0x00}, 6, 0},              // its flags
+    {0x4a3299, {0x8b, 0x77, 0x4c, 0x8d, 0x46, 0xfe}, 6, 0},              // and the state
+    {0x4a2ca0, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8, 0x83, 0xec}, 8, 0},  // update
+    {0x4a44a7, {0x80, 0xa7, 0xb9, 0x06, 0x00, 0x00, 0xfd}, 7, 0},        // leaving "press to continue"
+    {0x413ee0, {0x53, 0x56, 0x8b, 0xf1, 0x8b, 0x9e, 0xe0, 0x03}, 8, 0},  // CSpeech::Stop
+    {0x4155eb, {0x83, 0x7a, 0x74, 0x00, 0x74, 0x23, 0x8b, 0x42}, 8, 0},  // CSpeech::IsTalking
+    {0x41561a, {0x83, 0xb9, 0xc8, 0x00, 0x00, 0x00, 0x02}, 7, 0},
+    {0x5223f0, {0x51, 0xdb, 0x41, 0x34, 0xd9, 0x1c, 0x24, 0xd9}, 8, 0},  // a text writes itself
 };
 
 // Only the view angle and the camera distance need these.
@@ -174,6 +175,8 @@ constexpr Signature kCameraSignatures[] = {
     {0x4e8360, {0x51, 0x53, 0x56, 0x8b, 0xf0, 0x83, 0x7e, 0x3c}, 8, 0},
     {0x436900, {0xa3, 0x30, 0x2f, 0x7c, 0x00, 0xc3}, 6, 1},                    // the manager's constructor
     {0x518938, {0x8b, 0x35, 0x18, 0x30, 0x7c, 0x00}, 6, 2},                    // mov esi, first set
+    {0x519e51, {0x8b, 0x1d, 0x20, 0x30, 0x7c, 0x00}, 6, 2},                    // mov ebx, the file
+    {0x51935d, {0x83, 0x4b, 0x10, 0x02}, 4, 0},                                // the mark of a temporary set
     {0x518850, {0x33, 0xc0, 0x33, 0xc9, 0x53, 0x8d, 0x50, 0x01}, 8, 0},        // place of a value in a set
     {0x5185b6, {0xe8, 0x95, 0x02, 0x00, 0x00, 0x8b, 0x57, 0x44}, 8, 0},
 };

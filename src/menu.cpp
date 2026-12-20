@@ -223,7 +223,6 @@ constexpr KeyRow kKeyRows[] = {
     {L"Key.NextCharacter", 0x3C}, {L"Key.QuickMenu", 0x10}, {L"Key.MainMenu", 0x32}, {L"Key.NextWeapon", 0x19}, {L"Key.PrevWeapon", 0x18},
     {L"Key.QuickShot1", 0x02}, {L"Key.QuickShot2", 0x03}, {L"Key.QuickShot3", 0x04}, {L"Key.QuickShot4", 0x05},
     {L"Key.QuickSkill1", 0x06}, {L"Key.QuickSkill2", 0x07}, {L"Key.QuickSkill3", 0x08}, {L"Key.QuickSkill4", 0x09}, {L"Key.QuickSkill5", 0x0A},
-    {L"Key.QuickSave", km::kQuickSave}, {L"Key.QuickLoad", km::kQuickLoad},
 };
 
 // The game's controller buttons and what they do (fixed in SUDEKI.exe).

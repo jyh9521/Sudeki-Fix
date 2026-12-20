@@ -19,7 +19,6 @@
 
 #include "input.hpp"
 #include "padicons.hpp"
-#include "quicksave.hpp"
 
 namespace sfx {
 namespace {
@@ -70,13 +69,6 @@ void NotePress(int code) {
     if (km::IsGameKey(code) && !held(VK_CONTROL) && !held(VK_MENU) && !held(VK_LWIN) && !held(VK_RWIN)) NoteKeyboardInput();
 }
 
-// A quick save or load key, as the game would see it, went down.
-void NoteAction(int game_key) {
-    if (GetAsyncKeyState(VK_MENU) < 0) return;
-    if (game_key == km::kQuickSave) RequestQuick(Quick::Save);
-    if (game_key == km::kQuickLoad) RequestQuick(Quick::Load);
-}
-
 int TargetOf(int code) { return g_map.target[code]; }
 
 // Keys that drive the menu itself; moving them could lock the user out.
@@ -122,9 +114,7 @@ HRESULT STDMETHODCALLTYPE HookGetDeviceState(IDirectInputDevice8A* dev, DWORD si
     if (kind == Kind::Keyboard && size >= 256) {
         if (IsAltF4(0x3E)) bytes[0x3E] = 0;
         for (int i = 0; i < 256; ++i) {
-            if (!(bytes[i] & 0x80) || (g_keys_raw[i] & 0x80)) continue;
-            NotePress(i);
-            if (g_capture == Capture::Off) NoteAction(TargetOf(i));
+            if ((bytes[i] & 0x80) && !(g_keys_raw[i] & 0x80)) NotePress(i);
         }
         memcpy(g_keys_raw, bytes, 256);
         const bool hidden = g_capture != Capture::Off;
@@ -133,9 +123,6 @@ HRESULT STDMETHODCALLTYPE HookGetDeviceState(IDirectInputDevice8A* dev, DWORD si
         else if (Active()) g_map.Apply(g_keys_raw, g_buttons_raw, bytes, nullptr);
     } else if (kind == Kind::Mouse && size > kMouseButtonOfs) {
         DWORD n = std::min<DWORD>(km::kMouseButtons, size - kMouseButtonOfs);
-        for (DWORD i = 0; i < n; ++i) {
-            if ((bytes[kMouseButtonOfs + i] & 0x80) && !(g_buttons_raw[i] & 0x80) && g_capture == Capture::Off) NoteAction(TargetOf(km::kMouseBase + static_cast<int>(i)));
-        }
         memcpy(g_buttons_raw, bytes + kMouseButtonOfs, n);
         const bool hidden = g_capture != Capture::Off;
         StepCapture();
@@ -214,7 +201,6 @@ HRESULT STDMETHODCALLTYPE HookGetDeviceData(IDirectInputDevice8A* dev, DWORD str
             // A release goes where its press went, even if the map changed since.
             int t = pressed ? TargetOf(src) : g_held[src] >= 0 ? g_held[src] : TargetOf(src);
             if (!(flags & DIGDD_PEEK)) g_held[src] = static_cast<int16_t>(pressed ? t : -1);
-            if (pressed) NoteAction(t);
             if (t == km::kNone) continue;  // key disabled
             e.ofs = OfsOf(t);
             bool other_device = km::IsMouse(t) != (kind == Kind::Mouse);

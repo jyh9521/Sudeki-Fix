@@ -72,8 +72,6 @@ constexpr MenuText kMenuText[] = {
     {L"Key.QuickSkill3", L"Quick Skill 3"},
     {L"Key.QuickSkill4", L"Quick Skill 4"},
     {L"Key.QuickSkill5", L"Quick Skill 5"},
-    {L"Key.QuickSave", L"Quick Save"},
-    {L"Key.QuickLoad", L"Quick Load"},
     // controller page
     {L"Button.Info", L"Confirm, then press the new controller button. It swaps its function with the old one. F4 restores all buttons."},
     {L"Button.Attack", L"Normal Attack / Action"},
@@ -113,16 +111,8 @@ constexpr MenuText kMenuText[] = {
     {L"Value.Small", L"Small"},
     {L"Value.Medium", L"Medium"},
     {L"Value.Large", L"Large"},
-    // the Windows font of subtitles and quick save messages
+    // the Windows font of subtitles
     {L"Font", L"Segoe UI"},
-    // quick save messages, drawn with a Windows font
-    {L"Quick.Saved", L"Quick save complete"},
-    {L"Quick.Failed", L"Quick save failed"},
-    {L"Quick.Combat", L"Cannot save during combat"},
-    {L"Quick.Moving", L"Stand still to save"},
-    {L"Quick.NotNow", L"Cannot save right now"},
-    {L"Quick.NoLoadNow", L"Cannot load right now"},
-    {L"Quick.NoSave", L"No quick save found"},
     // shown in a Windows message box by Alt+F4 where the game has no quit screen
     {L"Quit.Question", L"Quit to Windows? Progress since your last save will be lost."},
 };

@@ -30,7 +30,7 @@ struct CameraSet {
     CameraSet(CameraSet* next, CameraSet* parent, const std::map<int, float>& v) {
         At<void*>(record, 0) = next ? next->record : nullptr;
         At<void*>(record, 8) = set;
-        At<int>(record, 0x10) = 4;
+        At<int>(record, 0x10) = 5;  // one user, read from the file
         At<void*>(set, 4) = parent ? parent->record : nullptr;
         for (auto& e : v) {
             At<uint32_t>(set, 8 + e.first / 32 * 4) |= 1u << (e.first % 32);
@@ -40,9 +40,29 @@ struct CameraSet {
     }
 };
 
-static float Get(CameraSet& c, int key) {
+static LONG WINAPI OnCrash(EXCEPTION_POINTERS* e) {
+    printf("FAIL crash %08lX at game address %08X, access %08lX, after %d checks\n", e->ExceptionRecord->ExceptionCode,
+           (unsigned)(e->ContextRecord->Eip - g_image_base + game::kImageBase),
+           static_cast<unsigned long>(e->ExceptionRecord->ExceptionInformation[1]), g_checks);
+    const DWORD* sp = reinterpret_cast<const DWORD*>(e->ContextRecord->Esp);
+    for (int i = 0; i < 24; ++i) printf(" %08X", (unsigned)(sp[i] - g_image_base + game::kImageBase));
+    printf("\n");
+    fflush(stdout);
+    TerminateProcess(GetCurrentProcess(), 1);
+    return 0;
+}
+
+static void Jump(uintptr_t va, void* to) {
+    BYTE* code = reinterpret_cast<BYTE*>(GameAddr(va));
+    DWORD old;
+    VirtualProtect(code, 5, PAGE_EXECUTE_READWRITE, &old);
+    code[0] = 0xE9;
+    At<int>(code, 1) = static_cast<int>(static_cast<BYTE*>(to) - code - 5);
+    FlushInstructionCache(GetCurrentProcess(), code, 5);
+}
+
+static float Read(void* set, int key) {
     const uintptr_t fn = GameAddr(0x518580);
-    void* set = c.set;
     float value;
     __asm {
         mov eax, key
@@ -52,6 +72,7 @@ static float Get(CameraSet& c, int key) {
     }
     return value;
 }
+static float Get(CameraSet& c, int key) { return Read(c.set, key); }
 // The place a spring of the game pulls something to in half a second.
 static bool g_fixed;
 static float g_step_time;
@@ -81,6 +102,7 @@ int wmain(int argc, wchar_t** argv) {
         printf("SKIP camera: pass the path of SUDEKI.exe\n");
         return 2;
     }
+    SetUnhandledExceptionFilter(&OnCrash);
     g_cfg.log = 0;
     g_image_base = reinterpret_cast<uintptr_t>(image);
     DWORD old;
@@ -90,6 +112,9 @@ int wmain(int argc, wchar_t** argv) {
     for (int i = 0; i < 0xc8; ++i) all[i] = 1000.0f + i;
     for (const auto& e : std::map<int, float>{{2, 0.5f}, {3, 50.0f}, {4, 60.0f}, {7, 3.0f}, {8, 9.0f}, {9, 1.0f}, {0xa, 12.0f}, {0xb, 6.0f}, {0x1b, 1.5f}, {0x1c, 2.0f}, {0x1d, 2.5f}, {0x1e, 3.5f}}) all[e.first] = e.second;
     CameraSet base(nullptr, nullptr, all);
+    for (int i = 0xc8; i < 0xcf; ++i) At<uint32_t>(base.set, 8 + i / 32 * 4) |= 1u << (i % 32);  // seven vectors
+    base.values.resize(base.values.size() + 7 * 3);
+    At<float*>(base.set, 0x44) = base.values.data();
     CameraSet wide(&base, &base, {{4, 110.0f}, {0x1e, 5.5f}, {0x3d, 8.0f}});
 
     const float at30 = Follow(30), at60 = Follow(60), at240 = Follow(240);
@@ -130,10 +155,56 @@ int wmain(int argc, wchar_t** argv) {
     g_in_control = true;
     UpdateCamera();
     CHECK(Near(At<float>(transform, 0xd0), 3.14159265 / 2) && At<float>(transform, 0xd4) == 0.5f && At<float>(transform, 0xd8) == 50);
-    CHECK(At<int>(base.record, 0x10) == 4 && At<void*>(camera, 0x38) == base.record);
+    CHECK(At<int>(base.record, 0x10) == 5 && At<void*>(camera, 0x38) == base.record);
     At<float>(transform, 0xd0) = 0;
     UpdateCamera();
     CHECK(At<float>(transform, 0xd0) == 0);
+
+    // Between two cameras the game blends their sets. Its own code makes the
+    // temporary set and fills it each frame; nothing may be scaled twice.
+    Jump(0x6484fa, reinterpret_cast<void*>(&malloc));
+    Jump(0x64884e, reinterpret_cast<void*>(&malloc));
+    Jump(0x64844f, reinterpret_cast<void*>(&free));
+    Jump(0x648916, reinterpret_cast<void*>(&free));
+    Jump(0x64ae0e, reinterpret_cast<void*>(&_stricmp));
+    VirtualProtect(reinterpret_cast<void*>(GameAddr(0x80c000)), 0x1000, PAGE_READWRITE, &old);
+    auto blend = reinterpret_cast<void**(__cdecl*)(void**, void*, void*, float)>(GameAddr(0x519150));
+    auto step = reinterpret_cast<void(__cdecl*)(float)>(GameAddr(0x5196c0));
+    void*& head = At<void*>(reinterpret_cast<void*>(GameAddr(game::kCameraSets)), 0);
+    At<void*>(reinterpret_cast<void*>(GameAddr(0x7c3014)), 0) = base.record;
+    strcpy_s(reinterpret_cast<char*>(base.set) + 0x24, 0x20, "default");
+    strcpy_s(reinterpret_cast<char*>(wide.set) + 0x24, 0x20, "wide");
+    const float from = Get(base, 4), to = Get(wide, 4);
+    At<int>(base.record, 0x10) += 400;  // the references passed on
+    At<int>(wide.record, 0x10) += 400;
+    void* mixed = nullptr;
+    for (int round = 0; round < 3; ++round) {  // memory of the first is used again
+        blend(&mixed, base.record, wide.record, 1.0f);
+        CHECK(mixed && head == mixed && (At<int>(mixed, 0x10) & 2));
+        if (!mixed) return 1;
+        auto value = [&](int key) { return Read(At<void*>(mixed, 8), key); };
+        UpdateCamera();
+        CHECK(At<float>(transform, 0xd0) == 0);  // cameras are left alone
+        for (int i = 1; i <= 4; ++i) {
+            step(0.2f);
+            UpdateCamera();
+            CHECK(Near(value(4), from + (to - from) * 0.2f * i));
+            CHECK(Near(value(0x3d), Get(base, 0x3d) + (12 - Get(base, 0x3d)) * 0.2f * i));
+        }
+        step(0.3f);  // done: it now shares the set it led to
+        UpdateCamera();
+        CHECK(Near(value(4), to) && Near(Get(wide, 4), to) && Near(Get(base, 4), from));
+    }
+
+    // The file is read again.
+    At<void*>(reinterpret_cast<void*>(GameAddr(game::kCameraFile)), 0) = &all;
+    { int i = 0; for (auto& e : all) base.values[i++] = e.second; }
+    UpdateCamera();
+    CHECK(Near(Get(base, 4), 90) && Near(Get(base, 7), 4.5) && Near(Get(wide, 4), to));
+    { int i = 0; for (auto& e : all) base.values[i++] = e.second; }
+    wide.values = {110.0f, 5.5f, 8.0f};  // at the same place
+    UpdateCamera();
+    CHECK(Near(Get(base, 4), 90) && Near(Get(base, 7), 4.5) && Near(Get(wide, 4), to) && Near(Get(wide, 0x3d), 12));
 
     // Back to the original, exactly.
     g_cfg.fov = 0;

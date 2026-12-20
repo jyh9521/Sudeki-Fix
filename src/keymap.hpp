@@ -15,9 +15,6 @@ constexpr int kMouseBase = 0x100;
 constexpr int kMouseButtons = 4;
 constexpr int kCodes = kMouseBase + kMouseButtons;
 constexpr int kNone = -1;
-// Keys the game has no use for; as "game keys" they stand for these actions.
-constexpr int kQuickSave = 0x3F;  // F5
-constexpr int kQuickLoad = 0x43;  // F9
 
 inline bool IsMouse(int code) { return code >= kMouseBase && code < kCodes; }
 

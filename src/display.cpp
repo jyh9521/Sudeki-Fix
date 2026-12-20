@@ -13,7 +13,6 @@
 
 #include "game.hpp"
 #include "padicons.hpp"
-#include "quicksave.hpp"
 #include "quit.hpp"
 #include "shadows.hpp"
 #include "subtitles.hpp"
@@ -205,7 +204,6 @@ HRESULT STDMETHODCALLTYPE My_Present(IDirect3DDevice9* dev, const RECT* src, con
     UpdateQuit();
     UpdateShadows(dev);
     DrawSubtitles(dev);
-    DrawQuickMessage(dev);
     LimitFrame();
     return o_Present(dev, src, dst, wnd, dirty);
 }
