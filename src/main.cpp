@@ -5,6 +5,7 @@
 
 #include "core.hpp"
 #include "padicons.hpp"
+#include "quicksave.hpp"
 #include "quit.hpp"
 
 #include <unknwn.h>
@@ -57,6 +58,7 @@ void Start(HMODULE self) {
     sfx::InstallTextImages();
     sfx::InstallMenu();
     sfx::InstallQuit(GetModuleHandleW(nullptr));
+    sfx::InstallQuickSave(GetModuleHandleW(nullptr));
 }
 
 }  // namespace

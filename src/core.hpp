@@ -8,7 +8,7 @@
 
 #include "../include/sudekifix_api.h"
 
-#define SUDEKIFIX_VERSION "0.5.0"
+#define SUDEKIFIX_VERSION "0.6.0"
 
 namespace sfx {
 
@@ -56,6 +56,7 @@ bool CheckPadCode();
 bool CheckQuitCode();
 bool CheckShadowCode();
 bool CheckTextImageCode();
+bool CheckQuickSaveCode();
 void InstallDisplay();
 void InstallVfs();
 void LoadModPlugins();

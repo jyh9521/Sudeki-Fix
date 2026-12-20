@@ -9,12 +9,12 @@ $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.e
 $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (-not $vs) { throw "MSVC x86 build tools not found" }
 $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars32.bat'
-$src = "$root\src\main.cpp $root\src\util.cpp $root\src\display.cpp $root\src\mods.cpp $root\src\input.cpp $root\src\menu.cpp $root\src\padicons.cpp $root\src\quit.cpp $root\src\shadows.cpp $root\src\textimages.cpp"
+$src = "$root\src\main.cpp $root\src\util.cpp $root\src\display.cpp $root\src\mods.cpp $root\src\input.cpp $root\src\menu.cpp $root\src\padicons.cpp $root\src\quit.cpp $root\src\shadows.cpp $root\src\textimages.cpp $root\src\quicksave.cpp"
 $build = @"
 @echo off
 call "$vcvars" >nul
 if errorlevel 1 exit /b 1
-cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /LD /utf-8 /Brepro /DUNICODE /D_UNICODE $src /Fo"$output\\" /link /DEF:"$root\src\dinput8.def" /OUT:"$output\dinput8.dll" /MAP:"$output\dinput8.map" /INCREMENTAL:NO /Brepro user32.lib
+cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /LD /utf-8 /Brepro /DUNICODE /D_UNICODE $src /Fo"$output\\" /link /DEF:"$root\src\dinput8.def" /OUT:"$output\dinput8.dll" /MAP:"$output\dinput8.map" /INCREMENTAL:NO /Brepro user32.lib gdi32.lib
 if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro "$root\tests\host.cpp" /Fo"$output\\" /link /OUT:"$output\host.exe" /INCREMENTAL:NO /Brepro
 if errorlevel 1 exit /b 1
@@ -27,6 +27,8 @@ if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro /DUNICODE /D_UNICODE "$root\tests\quit_test.cpp" "$root\src\quit.cpp" "$root\src\util.cpp" /Fo"$output\test\\" /link /OUT:"$output\quit_test.exe" /INCREMENTAL:NO /Brepro user32.lib
 if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro /DUNICODE /D_UNICODE "$root\tests\render_test.cpp" "$root\src\shadows.cpp" "$root\src\textimages.cpp" "$root\src\util.cpp" /Fo"$output\test\\" /link /OUT:"$output\render_test.exe" /INCREMENTAL:NO /Brepro user32.lib
+if errorlevel 1 exit /b 1
+cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro /DUNICODE /D_UNICODE "$root\tests\quicksave_test.cpp" "$root\src\quicksave.cpp" "$root\src\util.cpp" /Fo"$output\test\\" /link /OUT:"$output\quicksave_test.exe" /INCREMENTAL:NO /Brepro user32.lib gdi32.lib d3d9.lib
 exit /b %errorlevel%
 "@
 [IO.File]::WriteAllText((Join-Path $output 'compile.cmd'), $build, [Text.Encoding]::ASCII)

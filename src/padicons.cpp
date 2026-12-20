@@ -18,6 +18,7 @@
 #include <map>
 
 #include "game.hpp"
+#include "quicksave.hpp"
 
 namespace sfx {
 namespace {
@@ -142,6 +143,31 @@ bool ReadPad(XINPUT_STATE* state) {
     return false;
 }
 
+// Back with a shoulder button saves (RB) or loads (LB). Back alone opens the
+// quit screen the moment it goes down, so it is passed on when released.
+void StepCombo(XINPUT_GAMEPAD* pad) {
+    static bool held, used;
+    static int replay;  // reads for which Back still shows as pressed
+    const bool back = (pad->wButtons & XINPUT_GAMEPAD_BACK) != 0;
+    const WORD shoulders = pad->wButtons & (XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_RIGHT_SHOULDER);
+    static bool masked;  // shoulder buttons of a combination, until let go
+    if (back && !held) used = false;
+    if (back && shoulders && !used) {
+        used = masked = true;
+        RequestQuick(shoulders & XINPUT_GAMEPAD_RIGHT_SHOULDER ? Quick::Save : Quick::Load);
+    }
+    if (!back && held && !used) replay = 3;
+    if (back != held) ++g_packet;
+    held = back;
+    if (!shoulders) masked = false;
+    if (back || masked) pad->wButtons &= ~(XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_RIGHT_SHOULDER);
+    pad->wButtons &= ~XINPUT_GAMEPAD_BACK;
+    if (replay > 0) {
+        pad->wButtons |= XINPUT_GAMEPAD_BACK;
+        if (!--replay) ++g_packet;
+    }
+}
+
 // The game drops its controller device for good when the first read fails, so
 // a missing controller reads as one nobody touches.
 DWORD WINAPI My_XInputGetState(DWORD, XINPUT_STATE* state) {
@@ -156,6 +182,7 @@ DWORD WINAPI My_XInputGetState(DWORD, XINPUT_STATE* state) {
     } else {
         now = {};
     }
+    if (!choosing_icons) StepCombo(&now.Gamepad);
     now.dwPacketNumber = g_packet;
     if (state) *state = now;
     // "Not connected" makes the game load the keyboard icons.

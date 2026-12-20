@@ -18,12 +18,16 @@
 #include "../src/input.hpp"
 
 // Parts of the DLL the test does not link.
+#include "../src/quicksave.hpp"
+
 namespace sfx {
 bool g_active = true;
 HMODULE g_self = nullptr;
 std::vector<std::wstring> ModDirs() { return {}; }
 static int g_keyboard_notes;
 void NoteKeyboardInput() { ++g_keyboard_notes; }
+int g_quick_saves, g_quick_loads;
+void RequestQuick(Quick what) { ++(what == Quick::Save ? g_quick_saves : g_quick_loads); }
 }  // namespace sfx
 
 using namespace sfx;
@@ -438,7 +442,7 @@ int wmain(int argc, wchar_t** argv) {
     Press(kRight);
     CHECK(Entries() == 10);
     Press(kAccept);
-    CHECK(Entries() == 27 && SelectedRow() == 0 && RowName(0) == L"Move Forward" && RowName(26) == L"Quick Skill 5");
+    CHECK(Entries() == 29 && SelectedRow() == 0 && RowName(0) == L"Move Forward" && RowName(28) == L"Quick Load");
     CHECK(Value(0) == L"W" && Value(5) == L"SPACE" && Value(6) == L"MOUSE1");
     CHECK(g_played_up == 0 && g_played_down == 1);
     Press(kAccept);
@@ -461,15 +465,15 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(Value(0) == L"I");
     Press(kAccept);
     Press(kBack);                                                          // a controller's B cancels
-    CHECK(Value(0) == L"I" && Entries() == 27);
+    CHECK(Value(0) == L"I" && Entries() == 29);
     Frame({});
     Press(kInfo);
     CHECK(g_help_name == L"Move Forward" && SelectedRow() == 0);
     At<int>(g_menu.data(), 0x4c) = 3;
     Press(kDown, 40);
-    CHECK(SelectedRow() == 26 && FirstRow() == 18 && Highlight() == 8 && Value(8) == L"9" && Value(0) == L"1");
+    CHECK(SelectedRow() == 28 && FirstRow() == 20 && Highlight() == 8 && Value(8) == L"F9" && Value(0) == L"3");
     CHECK(g_played_up == 1 && g_played_down == 0);
-    Press(kUp, 10);
+    Press(kUp, 12);
     CHECK(SelectedRow() == 16 && FirstRow() == 16 && Highlight() == 0 && Value(0) == L"P");
     Press(kAccept);
     Frame({});
@@ -479,7 +483,7 @@ int wmain(int argc, wchar_t** argv) {
     Press(kBack);
     CHECK(Entries() == 10 && SelectedRow() == 8 && Value(8) == L"Custom");
     Press(kAccept2);                                                       // any confirm on this row opens the keys
-    CHECK(Entries() == 27);
+    CHECK(Entries() == 29);
     Press(kBack2);
     Press(kBack);
     CHECK(SelectedRow() == 9 && NativePageIntact());
@@ -487,6 +491,13 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(Frame({0x24})[kP] == 0x80 && Frame({0x22})[0x23] == 0x80);      // G=H from the file survived
     Frame({});
     CHECK(g_keyboard_notes > 0);
+    CHECK(g_quick_saves == 0 && g_quick_loads == 0);
+    Frame({0x3F});
+    Frame({0x3F});
+    Frame({});
+    CHECK(g_quick_saves == 1 && g_quick_loads == 0);
+    Events({{0x43, 0x80}, {0x43, 0}});
+    CHECK(g_quick_saves == 1 && g_quick_loads == 1);
     // Several buffered events in one read arrive in order, remapped.
     CHECK((Events({{kI, 0x80}, {0x1E, 0x80}, {0x20, 0x80}, {kI, 0}}) == std::vector<DWORD>{0x11, 0x1E, 0x20, 0x11}));
 

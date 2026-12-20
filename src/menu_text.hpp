@@ -64,6 +64,8 @@ constexpr MenuText kMenuText[] = {
     {L"Key.QuickSkill3", L"Quick Skill 3"},
     {L"Key.QuickSkill4", L"Quick Skill 4"},
     {L"Key.QuickSkill5", L"Quick Skill 5"},
+    {L"Key.QuickSave", L"Quick Save"},
+    {L"Key.QuickLoad", L"Quick Load"},
     // values
     {L"Value.On", L"On"},
     {L"Value.Off", L"Off"},
@@ -77,6 +79,14 @@ constexpr MenuText kMenuText[] = {
     {L"Value.Windowed", L"Windowed"},
     {L"Value.PressKey", L"Press a key"},
     {L"Value.NoKey", L"None"},
+    // quick save messages, drawn with a Windows font
+    {L"Quick.Saved", L"Quick save complete"},
+    {L"Quick.Failed", L"Quick save failed"},
+    {L"Quick.Combat", L"Cannot save during combat"},
+    {L"Quick.Moving", L"Stand still to save"},
+    {L"Quick.NotNow", L"Cannot save right now"},
+    {L"Quick.NoLoadNow", L"Cannot load right now"},
+    {L"Quick.NoSave", L"No quick save found"},
     // shown in a Windows message box by Alt+F4 where the game has no quit screen
     {L"Quit.Question", L"Quit to Windows? Progress since your last save will be lost."},
 };

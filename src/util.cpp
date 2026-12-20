@@ -173,6 +173,7 @@ bool CheckPadCode() { return CheckFeature(game::kPadSignatures, "controller left
 bool CheckQuitCode() { return CheckFeature(game::kQuitSignatures, "Alt+F4 left to the game"); }
 bool CheckShadowCode() { return CheckFeature(game::kShadowSignatures, "shadows left to the game"); }
 bool CheckTextImageCode() { return CheckFeature(game::kTextImageSignatures, "pictures in text left to the game"); }
+bool CheckQuickSaveCode() { return CheckFeature(game::kQuickSaveSignatures, "quick save disabled"); }
 
 static void WritePointer(void** slot, void* value) {
     DWORD old;

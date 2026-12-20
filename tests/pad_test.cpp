@@ -8,11 +8,14 @@
 
 #include "../src/game.hpp"
 #include "../src/padicons.hpp"
+#include "../src/quicksave.hpp"
 
 #include <xinput.h>
 
 namespace sfx {
 void LoadKeyMap(const std::wstring&) {}  // the test does not link input.cpp
+static int g_saves, g_loads;
+void RequestQuick(Quick what) { ++(what == Quick::Save ? g_saves : g_loads); }
 }
 using namespace sfx;
 
@@ -178,6 +181,23 @@ int wmain(int argc, wchar_t** argv) {
     g_state.dwPacketNumber++;
     Read(&s);
     CHECK(PadInUse() && s.Gamepad.wButtons == XINPUT_GAMEPAD_A);
+
+    // Back with RB saves, with LB loads; the game sees neither button.
+    auto buttons = [&](WORD b) {
+        g_state.Gamepad.wButtons = b;
+        g_state.dwPacketNumber++;
+        Read(&s);
+        return s.Gamepad.wButtons;
+    };
+    CHECK(buttons(XINPUT_GAMEPAD_BACK) == 0 && buttons(XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_RIGHT_SHOULDER) == 0 && g_saves == 1);
+    CHECK(buttons(XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_RIGHT_SHOULDER) == 0 && buttons(XINPUT_GAMEPAD_RIGHT_SHOULDER) == 0 && buttons(0) == 0);
+    CHECK(g_saves == 1 && g_loads == 0 && buttons(0) == 0);
+    CHECK(buttons(XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_LEFT_SHOULDER) == 0 && g_loads == 1 && buttons(0) == 0);
+    CHECK(buttons(XINPUT_GAMEPAD_LEFT_SHOULDER) == XINPUT_GAMEPAD_LEFT_SHOULDER && buttons(0) == 0);
+    // Back alone reaches the game when it is let go, as one press.
+    CHECK(buttons(XINPUT_GAMEPAD_BACK) == 0 && buttons(0) == XINPUT_GAMEPAD_BACK && buttons(0) == XINPUT_GAMEPAD_BACK);
+    CHECK(buttons(0) == XINPUT_GAMEPAD_BACK && buttons(0) == 0 && g_saves == 1 && g_loads == 1);
+    buttons(XINPUT_GAMEPAD_A);
 
     // Icons: by hash, by name, and an unrelated texture.
     for (auto& f : g_texture_vt) f = nullptr;

@@ -62,6 +62,24 @@ constexpr uintptr_t kShadowMapDestroy = 0x62ceb0;
 constexpr uintptr_t kTextureVtable = 0x6dd7bc;       // entry 1 returns the size
 constexpr uintptr_t kTextImageSizeReturn = 0x522b71; // after the call that draws <img>
 
+// Saving, loading and what decides whether the player is in control (see
+// docs/TECHNICAL.md).
+constexpr uintptr_t kPlayers = 0x808d94;             // CGroupPlayers*
+constexpr uintptr_t kUi = 0x808d1c;
+constexpr uintptr_t kIngameMenus = 0x7c2f88;         // UILayerIngameMenus*
+constexpr uintptr_t kGameSpeed = 0x808da0;           // CGameSpeed*
+constexpr uintptr_t kWorld = 0x808d10;               // CWorld*
+constexpr uintptr_t kPaths = 0x808db0;
+constexpr uintptr_t kPathStrings = 0x809e44;
+constexpr uintptr_t kSpawnPosition = 0x7ca4f4;       // where a loaded game starts, three floats
+constexpr uintptr_t kSaveList = 0x74b320;            // state, entries, the save "continue" uses, count
+constexpr size_t kSaveEntrySize = 0x2c8;
+constexpr uintptr_t kSaveListClear = 0x4fefc0;
+constexpr uintptr_t kSaveGame = 0x4ff030;            // stdcall(name), returns 0 or an error
+constexpr uintptr_t kLoadGameSave = 0x501690;        // cdecl(index), exported as LoadGameSave
+constexpr uintptr_t kLoadSelected = 0x484650;        // stdcall(UILayerSave*)
+constexpr uintptr_t kMainLoopPeek = 0x68dbf1;        // after the first PeekMessageA of a frame
+
 // Window class the renderer creates (0x68d970).
 constexpr const char* kRenderWindowClass = "Render Window";
 
@@ -118,6 +136,22 @@ constexpr Signature kTextImageSignatures[] = {
     {0x522b6f, {0xff, 0xd2, 0xd9, 0x44, 0x24, 0x10}, 6, 0},
     {0x522bbe, {0xd9, 0x47, 0x30}, 3, 0},                                // edi is the <img> node
     {0x5d6780, {0x53, 0x56, 0x57, 0x8b, 0xf9, 0x8b, 0x77, 0x04}, 8, 0},  // the size function
+};
+
+// Only quick save and quick load need these.
+constexpr Signature kQuickSaveSignatures[] = {
+    {0x4ff030, {0x81, 0xec, 0x48, 0x0c, 0x00, 0x00, 0x53, 0x55}, 8, 0},
+    {0x484656, {0x81, 0xec, 0xdc, 0x00, 0x00, 0x00, 0x53, 0x56}, 8, 0},
+    {0x4848ba, {0x8b, 0x87, 0xb8, 0x00, 0x00, 0x00}, 6, 0},              // the selected save
+    {0x484664, {0x83, 0xbf, 0x60, 0x04, 0x00, 0x00, 0x03}, 7, 0},
+    {0x501697, {0x56, 0x0f, 0xb7, 0x35, 0x2c, 0xb3, 0x74, 0x00}, 8, 4},
+    {0x4fefc0, {0xa1, 0x20, 0xb3, 0x74, 0x00, 0x85, 0xc0}, 7, 1},
+    {0x501bff, {0xd9, 0x05, 0xf4, 0xa4, 0x7c, 0x00}, 6, 2},              // the position goes into the save
+    {0x68dbea, {0x8d, 0x44, 0x24, 0x5c, 0x50, 0xff, 0xd7, 0x85}, 8, 0},  // main loop, call PeekMessageA
+    {0x41d8b0, {0xa1, 0x8c, 0x2f, 0x7c, 0x00, 0x85, 0xc0}, 7, 1},
+    {0x49cb4d, {0x83, 0x7d, 0x44, 0x00}, 4, 0},                          // main menu enabled
+    {0x404fa0, {0x8a, 0x81, 0xd4, 0x00, 0x00, 0x00, 0xc3}, 7, 0},        // CGroupPlayers::InCombat
+    {0x427480, {0x8a, 0x41, 0x28, 0xc3}, 4, 0},                          // CGameSpeed::IsGamePaused
 };
 
 }  // namespace sfx::game
