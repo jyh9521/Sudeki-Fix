@@ -188,6 +188,14 @@ int wmain(int argc, wchar_t** argv) {
     };
     CHECK(draw().white == 0);
 
+    // The way to the title: no logo, no opening movie. Later it plays.
+    const std::string movies = Narrow(game) + "movies\\";
+    CHECK(open((movies + "Publisher.bik").c_str(), 0x4000) == nullptr && open((movies + "ClimaxLogo.bik").c_str(), 0x4000) == nullptr);
+    CHECK(open((movies + "fma01_poem.bik").c_str(), 0x4000) == nullptr);
+    uint32_t* poem = open((movies + "fma01_poem.bik").c_str(), 0x4000);
+    CHECK(poem != nullptr);
+    if (poem) close(poem);
+
     const std::string movie = Narrow(game) + "movies\\FMA03.bik";
     uint32_t* bik = open(movie.c_str(), 0x4000);
     CHECK(bik != nullptr);

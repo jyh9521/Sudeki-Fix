@@ -9,7 +9,7 @@ $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.e
 $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (-not $vs) { throw "MSVC x86 build tools not found" }
 $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars32.bat'
-$src = "$root\src\main.cpp $root\src\util.cpp $root\src\display.cpp $root\src\mods.cpp $root\src\input.cpp $root\src\menu.cpp $root\src\padicons.cpp $root\src\quit.cpp $root\src\shadows.cpp $root\src\textimages.cpp $root\src\mainloop.cpp $root\src\camera.cpp $root\src\screentext.cpp $root\src\subtitles.cpp"
+$src = "$root\src\main.cpp $root\src\util.cpp $root\src\display.cpp $root\src\mods.cpp $root\src\input.cpp $root\src\menu.cpp $root\src\padicons.cpp $root\src\quit.cpp $root\src\shadows.cpp $root\src\textimages.cpp $root\src\mainloop.cpp $root\src\camera.cpp $root\src\screentext.cpp $root\src\subtitles.cpp $root\src\ui.cpp"
 $build = @"
 @echo off
 call "$vcvars" >nul
@@ -27,6 +27,8 @@ if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro /DUNICODE /D_UNICODE "$root\tests\quit_test.cpp" "$root\src\quit.cpp" "$root\src\util.cpp" /Fo"$output\test\\" /link /OUT:"$output\quit_test.exe" /INCREMENTAL:NO /Brepro user32.lib
 if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro /DUNICODE /D_UNICODE "$root\tests\render_test.cpp" "$root\src\shadows.cpp" "$root\src\textimages.cpp" "$root\src\util.cpp" /Fo"$output\test\\" /link /OUT:"$output\render_test.exe" /INCREMENTAL:NO /Brepro user32.lib
+if errorlevel 1 exit /b 1
+cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro /DUNICODE /D_UNICODE "$root\tests\ui_test.cpp" "$root\src\ui.cpp" "$root\src\util.cpp" /Fo"$output\test\\" /link /OUT:"$output\ui_test.exe" /INCREMENTAL:NO /Brepro user32.lib d3d9.lib
 if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro /DUNICODE /D_UNICODE "$root\tests\mainloop_test.cpp" "$root\src\mainloop.cpp" "$root\src\util.cpp" /Fo"$output\test\\" /link /OUT:"$output\mainloop_test.exe" /INCREMENTAL:NO /Brepro user32.lib
 if errorlevel 1 exit /b 1

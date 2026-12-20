@@ -75,11 +75,27 @@ std::vector<Subtitle> Find(const std::string& name) {
     return {};
 }
 
+// The movies on the way to the title. The game goes on when one does not
+// open, as it does for the publisher's logo, which this version lacks.
+bool SkipMovie(const std::wstring& name) {
+    static bool started;
+    if (!g_cfg.skip_intro || started) return false;
+    for (const wchar_t* logo : {L"climaxlogo", L"publisher", L"twimtbp"}) {
+        if (name == logo) return true;
+    }
+    started = true;  // later on, the opening movie plays
+    return name == L"fma01_poem";
+}
+
 Movie* __stdcall My_BinkOpen(const char* path, uint32_t flags) {
+    std::string name = path ? path : "";
+    name = name.substr(name.find_last_of("\\/") + 1);
+    if (path && SkipMovie(Lower(Widen(name.substr(0, name.find_last_of('.')).c_str())))) {
+        Log("intro: %s skipped", name.c_str());
+        return nullptr;
+    }
     Movie* movie = o_BinkOpen(path, flags);
     if (!movie || !path) return movie;
-    std::string name = path;
-    name = name.substr(name.find_last_of("\\/") + 1);
     g_movie = movie;
     g_lines = Find(name.substr(0, name.find_last_of('.')));
     return movie;

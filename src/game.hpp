@@ -51,6 +51,20 @@ constexpr uintptr_t kQuitScreen = 0x808d68;        // its only instance
 constexpr uintptr_t kQuitScreenShow = 0x41dbe0;    // cdecl(bool), exported as CPCQuitScreenShow
 constexpr uintptr_t kQuitScreenAllowed = 0x41d8b0; // cdecl, returns bool
 
+// Interface drawing (see docs/TECHNICAL.md).
+constexpr uintptr_t kScreenWidth = 0x74ec9c;       // size the renderer runs at
+constexpr uintptr_t kScreenHeight = 0x74eca0;
+constexpr uintptr_t kLayoutWidth = 0x74eca4;       // 640x480, what the interface is laid out on
+constexpr uintptr_t kLayoutHeight = 0x74eca8;
+constexpr uintptr_t kCameraInUse = 0x7c3628;       // cRenderCamera*
+constexpr uintptr_t kMovie = 0x7c30ec;             // Bink record of the movie being played
+constexpr uintptr_t kQuadBatches = 0x80dae8;       // what 0x5da9b0 is drawing
+constexpr uintptr_t kQuadBatchesEnd = 0x80e6e8;
+constexpr uintptr_t kQuadDrawReturn = 0x5db336;    // after its DrawPrimitive
+constexpr uintptr_t kModelDraw = 0x5e4a50;         // draws the parts of a model
+constexpr uintptr_t kModelDrawEnd = 0x5e5230;
+constexpr uintptr_t kMatrixReturn = 0x5e4001;      // after the upload of a model's matrix
+
 // Shadow maps (see docs/TECHNICAL.md).
 constexpr uintptr_t kShadowPool = 0x7add64;          // the 1024 map, followed by the 512 ones
 constexpr uintptr_t kShadowPoolCount = 0x7add80;     // number of 512 maps
@@ -160,6 +174,20 @@ constexpr Signature kCameraSignatures[] = {
     {0x51935d, {0x83, 0x4b, 0x10, 0x02}, 4, 0},                                // the mark of a temporary set
     {0x518850, {0x33, 0xc0, 0x33, 0xc9, 0x53, 0x8d, 0x50, 0x01}, 8, 0},        // place of a value in a set
     {0x5185b6, {0xe8, 0x95, 0x02, 0x00, 0x00, 0x8b, 0x57, 0x44}, 8, 0},
+};
+// Only the proportions and size of the interface need these.
+constexpr Signature kUiSignatures[] = {
+    {0x5daad3, {0xa1, 0xa4, 0xec, 0x74, 0x00, 0xd1, 0xf8}, 7, 1},              // mov eax, layout width
+    {0x5daaf4, {0xbf, 0xe8, 0xda, 0x80, 0x00}, 5, 1},                          // mov edi, batches
+    {0x5db334, {0xff, 0xd2, 0x83, 0xc6, 0x0c, 0x3b, 0xf7, 0x72}, 8, 0},        // call DrawPrimitive
+    {0x5d3a43, {0xdb, 0x05, 0x9c, 0xec, 0x74, 0x00}, 6, 2},                    // fild width
+    {0x5d3a62, {0x80, 0xbf, 0xe4, 0x00, 0x00, 0x00, 0x00}, 7, 0},              // camera without perspective
+    {0x5e3e56, {0xa1, 0x28, 0x36, 0x7c, 0x00, 0x81, 0xec}, 7, 1},              // mov eax, camera in use
+    {0x5e3fff, {0xff, 0xd0, 0x33, 0xf6}, 4, 0},                                // call SetVertexShaderConstantF
+    {0x5e4a50, {0x83, 0xec, 0x38, 0x53, 0x8b, 0xd9, 0x0f, 0xb6}, 8, 0},
+    {0x40a5f8, {0x8b, 0x57, 0x78}, 3, 0},                                      // the markers' scene
+    {0x40a5ff, {0x89, 0x42, 0x7c}, 3, 0},                                      // gets the world's camera
+    {0x5bf3cf, {0xa3, 0xec, 0x30, 0x7c, 0x00}, 5, 1},                          // the movie
 };
 constexpr Signature kVoiceSignatures[] = {
     {0x680b90, {0x8b, 0x44, 0x24, 0x04, 0x53, 0x8b, 0x58, 0x1c}, 8, 0},        // number of a cue by name

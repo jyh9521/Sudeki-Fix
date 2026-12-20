@@ -183,6 +183,8 @@ const Setting kSettings[] = {
      }},
     {L"AntiAliasing", [](const Config& c) { return Times(c.anti_aliasing); },
      [](Config& c, int d) { c.anti_aliasing = Step({0, 2, 4, 8}, c.anti_aliasing, d); }},
+    {L"SuperSampling", [](const Config& c) { return c.super_sampling > 100 ? std::to_wstring(c.super_sampling) + L"%" : Text(L"Value.Off"); },
+     [](Config& c, int d) { c.super_sampling = Step({100, 125, 150, 175, 200}, c.super_sampling, d); }},
     {L"Anisotropy", [](const Config& c) { return Times(c.anisotropy); },
      [](Config& c, int d) { c.anisotropy = Step({0, 2, 4, 8, 16}, c.anisotropy, d); }},
     {L"Shadows", [](const Config& c) { return c.shadow_size > 0 ? std::to_wstring(c.shadow_size) : Text(L"Value.Original"); },
@@ -200,16 +202,21 @@ const Setting kSettings[] = {
          return std::wstring(text);
      },
      [](Config& c, int d) { c.camera_distance = Step({75, 100, 125, 150, 175, 200, 250}, c.camera_distance, d); }},
+    {L"UIProportions", [](const Config& c) { return Text(c.ui_proportions ? L"Value.Centred" : L"Value.Stretched"); },
+     [](Config& c, int) { c.ui_proportions = !c.ui_proportions; }},
+    {L"UISize", [](const Config& c) { return std::to_wstring(c.ui_size) + L"%"; },
+     [](Config& c, int d) { c.ui_size = Step({50, 60, 70, 80, 90, 100}, c.ui_size, d); }},
     {L"Subtitles",
      [](const Config& c) { return Text(c.subtitles <= 0 ? L"Value.Off" : c.subtitles == 1 ? L"Value.Small" : c.subtitles == 2 ? L"Value.Medium" : L"Value.Large"); },
      [](Config& c, int d) { c.subtitles = Step({0, 1, 2, 3}, c.subtitles, d); }},
     {L"VoiceFix", [](const Config& c) { return OnOff(c.relax_audio_cap); }, [](Config& c, int) { c.relax_audio_cap = !c.relax_audio_cap; }},
     {L"Keys", nullptr, nullptr},  // these two open a page
     {L"Buttons", nullptr, nullptr},
+    {L"SkipIntro", [](const Config& c) { return OnOff(c.skip_intro); }, [](Config& c, int) { c.skip_intro = !c.skip_intro; }},
     {L"Mods", [](const Config& c) { return OnOff(c.mods); }, [](Config& c, int) { c.mods = !c.mods; }},
 };
 
-constexpr int kKeysRow = 11, kButtonsRow = 12;
+constexpr int kKeysRow = 14, kButtonsRow = 15;
 
 // The game's default key of each action (launcherdata\DefaultOptions.xml).
 struct KeyRow {
@@ -401,6 +408,8 @@ void Save() {
     g_cfg.shadow_size = g_edit.shadow_size;
     g_cfg.fov = g_edit.fov;
     g_cfg.camera_distance = g_edit.camera_distance;
+    g_cfg.ui_proportions = g_edit.ui_proportions;
+    g_cfg.ui_size = g_edit.ui_size;
     g_cfg.subtitles = g_edit.subtitles;
     UseKeyMap(g_keys);
     UsePadMap(g_buttons);

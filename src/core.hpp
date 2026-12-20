@@ -8,7 +8,7 @@
 
 #include "../include/sudekifix_api.h"
 
-#define SUDEKIFIX_VERSION "0.8.1"
+#define SUDEKIFIX_VERSION "0.9.0"
 
 namespace sfx {
 
@@ -22,11 +22,17 @@ struct Config {
     int fps_limit = 60;    // 0: off. The game misbehaves above 60.
     // [Graphics]
     int anti_aliasing = 4; // MSAA samples, 0/2/4/8; the game checks support
+    int super_sampling = 100;  // percent of the resolution, 100 to 200
     int anisotropy = 16;   // 0: leave the game's filtering alone
     int shadow_size = 4096; // shadow map size, 0: the game's 512 and 1024
     // [Camera]
     int fov = 0;            // view angle of the normal camera, 0: the game's 60
     int camera_distance = 100;  // percent
+    // [Interface]
+    int ui_proportions = 1;     // 0: stretched to the screen like the original
+    int ui_size = 100;          // percent, 50 to 100
+    // [Startup]
+    int skip_intro = 1;         // logo and the opening movie
     // [Subtitles]
     int subtitles = 2;      // 0: off, 1-3: size
     // [Audio]
@@ -65,6 +71,7 @@ bool CheckMainLoopCode();
 bool CheckCameraCode();
 bool CheckCameraSpringCode();
 bool CheckVoiceCode();
+bool CheckUiCode();
 void InstallDisplay();
 void InstallVfs();
 void LoadModPlugins();

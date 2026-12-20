@@ -16,6 +16,7 @@
 #include "quit.hpp"
 #include "shadows.hpp"
 #include "subtitles.hpp"
+#include "ui.hpp"
 
 namespace sfx {
 namespace {
@@ -25,9 +26,11 @@ T& At(uintptr_t address) { return *reinterpret_cast<T*>(GameAddr(address)); }
 
 struct Target {
     int width = 640, height = 480, refresh = 60;
+    int window_width = 640, window_height = 480;  // before supersampling
     RECT monitor{0, 0, 640, 480};
 };
 Target g_target;
+constexpr int kLargestPicture = 8192;  // texture size any card of the last decade has
 
 using CreateWindowExA_t = HWND(WINAPI*)(DWORD, LPCSTR, LPCSTR, DWORD, int, int, int, int, HWND, HMENU, HINSTANCE, LPVOID);
 using Direct3DCreate9_t = IDirect3D9*(WINAPI*)(UINT);
@@ -66,6 +69,17 @@ void ComputeTarget() {
     int mh = mi.rcMonitor.bottom - mi.rcMonitor.top;
     g_target.width = g_cfg.width ? g_cfg.width : mw;
     g_target.height = g_cfg.height ? g_cfg.height : mh;
+    g_target.window_width = g_target.width;
+    g_target.window_height = g_target.height;
+    // Supersampling: a larger picture, which Present scales down to the window.
+    // Full screen modes have the size of the screen.
+    if (g_cfg.mode != 0) {
+        const int limit = std::max(kLargestPicture, std::max(g_target.width, g_target.height));
+        const double scale = std::min(std::clamp(g_cfg.super_sampling, 100, 200) / 100.0,
+                                      static_cast<double>(limit) / std::max(g_target.width, g_target.height));
+        g_target.width = static_cast<int>(g_target.width * scale);
+        g_target.height = static_cast<int>(g_target.height * scale);
+    }
     Log("monitor %dx%d@%d, render %dx%d", mw, mh, g_target.refresh, g_target.width, g_target.height);
 }
 
@@ -100,7 +114,7 @@ HWND WINAPI My_CreateWindowExA(DWORD ex, LPCSTR cls, LPCSTR name, DWORD style, i
             h = m.bottom - m.top;
         } else if (g_cfg.mode == 2) {
             style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-            RECT r{0, 0, g_target.width, g_target.height};
+            RECT r{0, 0, g_target.window_width, g_target.window_height};
             AdjustWindowRectEx(&r, style, FALSE, ex);
             w = r.right - r.left;
             h = r.bottom - r.top;
@@ -203,6 +217,7 @@ HRESULT STDMETHODCALLTYPE My_Present(IDirect3DDevice9* dev, const RECT* src, con
     UpdatePadIcons(dev);
     UpdateQuit();
     UpdateShadows(dev);
+    UpdateUi();
     DrawSubtitles(dev);
     LimitFrame();
     return o_Present(dev, src, dst, wnd, dirty);
@@ -212,6 +227,7 @@ HRESULT STDMETHODCALLTYPE My_Reset(IDirect3DDevice9* dev, D3DPRESENT_PARAMETERS*
     AdjustPresent(pp);
     HRESULT hr = o_Reset(dev, pp);
     Log("Reset -> %08X", hr);
+    ResetUi();
     return hr;
 }
 
@@ -235,6 +251,7 @@ void HookDevice(IDirect3DDevice9* dev) {
         o_SetSamplerState = reinterpret_cast<SetSamplerState_t>(HookVtable(dev, 69, reinterpret_cast<void*>(&My_SetSamplerState)));
         Log("anisotropic filtering x%d (card supports x%d)", g_cfg.anisotropy, g_max_anisotropy);
     }
+    InstallUi(dev);
     Log("device hooked");
 }
 
