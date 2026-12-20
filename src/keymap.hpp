@@ -90,6 +90,26 @@ inline std::string Name(int code) {
 }
 
 // target[physical] = code the game sees; identity unless remapped.
+// Whether pressing this means the player uses the keyboard for the game. Keys
+// of Windows shortcuts (screenshots, switching windows, volume) and mouse
+// clicks do not: a controller player presses those too.
+inline bool IsGameKey(int code) {
+    switch (code) {
+        case 0x1D: case 0x9D:                        // Ctrl
+        case 0x2A: case 0x36:                        // Shift
+        case 0x38: case 0xB8:                        // Alt
+        case 0x3A: case 0x45: case 0x46: case 0x54:  // Caps, Num, Scroll Lock, SysRq
+        case 0xB7: case 0xC5:                        // Print Screen, Pause
+        case 0xDB: case 0xDC: case 0xDD:             // Windows and menu keys
+            return false;
+        default:
+            // 0x90-0xB2, 0xDE-0xED hold the media, volume and power keys; the
+            // exceptions are Enter, Comma and Divide of the number pad.
+            if (code == 0x9C || code == 0xB3 || code == 0xB5) return true;
+            return code > 0 && code < kMouseBase && !(code >= 0x90 && code <= 0xB2) && code < 0xDE;
+    }
+}
+
 struct Map {
     std::array<int16_t, kCodes> target{};
 

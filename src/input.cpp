@@ -62,6 +62,13 @@ Capture g_capture = Capture::Off;
 int g_captured = km::kNone;
 
 bool Active() { return !g_map.Empty() || g_capture != Capture::Off; }
+// Held keys are not enough: a key released while another window had the focus
+// can stay down in the game's view.
+void NotePress(int code) {
+    auto held = [](int vk) { return GetAsyncKeyState(vk) < 0; };
+    if (km::IsGameKey(code) && !held(VK_CONTROL) && !held(VK_MENU) && !held(VK_LWIN) && !held(VK_RWIN)) NoteKeyboardInput();
+}
+
 int TargetOf(int code) { return g_map.target[code]; }
 
 // Keys that drive the menu itself; moving them could lock the user out.
@@ -102,8 +109,10 @@ HRESULT STDMETHODCALLTYPE HookGetDeviceState(IDirectInputDevice8A* dev, DWORD si
     Kind kind = KindOf(dev);
     auto bytes = static_cast<uint8_t*>(data);
     if (kind == Kind::Keyboard && size >= 256) {
+        for (int i = 0; i < 256; ++i) {
+            if ((bytes[i] & 0x80) && !(g_keys_raw[i] & 0x80)) NotePress(i);
+        }
         memcpy(g_keys_raw, bytes, 256);
-        if (std::any_of(bytes, bytes + 256, [](uint8_t b) { return (b & 0x80) != 0; })) NoteKeyboardInput();
         const bool hidden = g_capture != Capture::Off;
         StepCapture();
         if (hidden) memset(bytes, 0, 256);
@@ -111,7 +120,6 @@ HRESULT STDMETHODCALLTYPE HookGetDeviceState(IDirectInputDevice8A* dev, DWORD si
     } else if (kind == Kind::Mouse && size > kMouseButtonOfs) {
         DWORD n = std::min<DWORD>(km::kMouseButtons, size - kMouseButtonOfs);
         memcpy(g_buttons_raw, bytes + kMouseButtonOfs, n);
-        if (std::any_of(g_buttons_raw, g_buttons_raw + n, [](uint8_t b) { return (b & 0x80) != 0; })) NoteKeyboardInput();
         const bool hidden = g_capture != Capture::Off;
         StepCapture();
         uint8_t out[km::kMouseButtons] = {};
@@ -181,7 +189,7 @@ HRESULT STDMETHODCALLTYPE HookGetDeviceData(IDirectInputDevice8A* dev, DWORD str
             uint8_t pressed = (e.data & 0x80) ? 0x80 : 0;
             if (src < km::kMouseBase) g_keys_raw[src] = pressed;
             else g_buttons_raw[src - km::kMouseBase] = pressed;
-            if (pressed) NoteKeyboardInput();
+            if (pressed) NotePress(src);
             const bool hidden = g_capture != Capture::Off;
             if (!(flags & DIGDD_PEEK)) StepCapture();
             if (hidden && pressed) continue;  // releases still go through, so no key sticks

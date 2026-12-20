@@ -85,7 +85,9 @@ SUDEKI.exe 的 DllCharacteristics 是 0x8140（含 DYNAMIC_BASE），并带 .rel
 
 贴图记录：0x763f68 起 32 条链，由临界区 0x764018 保护（查找函数 0x5d84e0）。+0 文件名哈希，或在标志 0x200 时为不带扩展名的名字指针；+4 D3D 贴图；+0x20 标志；+0x30 下一个。`.SQX` 贴图是裸像素，最后一个 dword 是格式字：位 8–15 格式（0x0B 带调色板，0x0C DXT1，0x0F DXT5），位 20–23 宽的对数，位 24–27 高的对数（0x5f54d0）。
 
-设备判定：手柄的按键、扳机、摇杆超过死区，或刚连接时算手柄；键盘或鼠标按键按下时算键盘，移动鼠标不算。
+设备判定：手柄的按键、扳机、摇杆超过死区，或刚连接时算手柄；键盘上有按键新按下时算键盘。Ctrl、Alt、Shift、Windows、PrtSc、媒体键，以及按住 Ctrl/Alt/Windows 时按的键都不算（`keymap.hpp` 的 `IsGameKey`），鼠标也不算：用手柄的玩家截图、切换窗口时也会按到它们。0.4.0 把这些都算作键盘，而且按住就一直算，所以按下截图快捷键后整套图标会换回键盘。
+
+2026-12-20 把 SOLData.baf 里 1344 张界面贴图（去重后）逐一看过，画有键盘或鼠标按键的图都在上面 22 张之内，也没有换了名字的副本。
 
 游戏文字支持 `<img filename='SUI_Button_Y' width='32' height='24' shift_y='6'>`。`SUI_BUTTON_A/B/X/Y` 会随设备切换；`SUI_BUTTON_A_H/B_H/X_H/Y_H`、`SUI_BUTTON_START/BACK`、`SUI_BUTTON_TRIGGER_L/R`、`SUI_BUTTON_DPAD` 在两套图里相同，始终是手柄图标。
 

@@ -58,6 +58,10 @@ int main() {
     CHECK(b.Empty());
     for (int i = 1; i < kCodes; ++i) CHECK(Parse(Name(i).c_str()) == i);
 
+    // Keys that switch the button icons back to the keyboard.
+    for (int c : {0x01, 0x1C, 0x11, 0x39, 0x3B, 0xC8, 0xD3, 0x9C, 0x02}) CHECK(IsGameKey(c));
+    for (int c : {0x1D, 0x9D, 0x38, 0xB8, 0x2A, 0xB7, 0xDB, 0xAE, 0xB0, 0xEC, kMouseBase}) CHECK(!IsGameKey(c));
+
     if (g_failed) return 1;
     printf("PASS keymap (%d mappings checked)\n", m.Count());
     return 0;
