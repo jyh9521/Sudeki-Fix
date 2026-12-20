@@ -46,6 +46,11 @@ constexpr uintptr_t kPadIconCheck = 0x68d3c0;      // return address of the XInp
 constexpr uintptr_t kTextureChains = 0x763f68;     // 32 chains of texture records
 constexpr uintptr_t kTextureLock = 0x764018;       // CRITICAL_SECTION guarding them
 
+// Quit screen, class CPCQuitScreen (see docs/TECHNICAL.md).
+constexpr uintptr_t kQuitScreen = 0x808d68;        // its only instance
+constexpr uintptr_t kQuitScreenShow = 0x41dbe0;    // cdecl(bool), exported as CPCQuitScreenShow
+constexpr uintptr_t kQuitScreenAllowed = 0x41d8b0; // cdecl, returns bool
+
 // Window class the renderer creates (0x68d970).
 constexpr const char* kRenderWindowClass = "Render Window";
 
@@ -79,6 +84,13 @@ constexpr Signature kPadSignatures[] = {
     {0x5c6dd0, {0xff, 0x15, 0x68, 0xa2, 0x69, 0x00}, 6, 2},        // call XInputGetState
     {0x5d84e0, {0x56, 0x68, 0x18, 0x40, 0x76, 0x00}, 6, 2},        // push &texture lock
     {0x5d84f8, {0x8b, 0x34, 0x85, 0x68, 0x3f, 0x76, 0x00}, 7, 3},  // mov esi, texture chains[eax]
+};
+// Only the Alt+F4 question needs these.
+constexpr Signature kQuitSignatures[] = {
+    {0x41dbe0, {0x56, 0x8b, 0x35, 0x68, 0x8d, 0x80, 0x00}, 7, 3},  // mov esi, quit screen
+    {0x41d8b0, {0xa1, 0x8c, 0x2f, 0x7c, 0x00, 0x85, 0xc0}, 7, 1},
+    {0x41d700, {0x53, 0x8b, 0x5c, 0x24, 0x08, 0x57, 0x8b, 0x3d}, 8, 0},
+    {0x41d780, {0x8b, 0x46, 0x10, 0xb9, 0x01, 0x00, 0x00, 0x00}, 8, 0},  // confirm: switch on the state
 };
 
 }  // namespace sfx::game

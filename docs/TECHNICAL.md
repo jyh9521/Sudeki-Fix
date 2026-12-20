@@ -92,3 +92,21 @@ SUDEKI.exe 的 DllCharacteristics 是 0x8140（含 DYNAMIC_BASE），并带 .rel
 游戏文字支持 `<img filename='SUI_Button_Y' width='32' height='24' shift_y='6'>`。`SUI_BUTTON_A/B/X/Y` 会随设备切换；`SUI_BUTTON_A_H/B_H/X_H/Y_H`、`SUI_BUTTON_START/BACK`、`SUI_BUTTON_TRIGGER_L/R`、`SUI_BUTTON_DPAD` 在两套图里相同，始终是手柄图标。
 
 `build\pad_test.exe` 用替身 XInput 和 Direct3D 检查热插拔、设备判定、图标读取和替换。图标在游戏里的实际观感需要人工验收。
+
+## Alt+F4
+
+游戏的窗口过程（0x68d670）收到 `WM_SYSCOMMAND` 的 `SC_CLOSE` 时直接返回（0x68d818），所以 Alt+F4 没有反应。`src/quit.cpp` 替换导入表里的 `RegisterClassExA`，给 `Render Window` 类换上自己的窗口过程，只处理 `SC_CLOSE`，其余消息交给原过程。
+
+游戏里按 Esc 或手柄 Back 打开的退出画面是 `CPCQuitScreen`，唯一实例在 0x808d68：
+
+| 位置 | 含义 |
+|---|---|
+| +0x10 | 状态：0 关闭，1 选项列表，2 询问是否返回标题画面，3 询问是否退出到 Windows |
+| +0x1c2 | 正在显示 |
+| +0x1c4 | 列表当前项 |
+| +0x1c8 | 询问时光标是否在“是”上 |
+| +0x1cc | 大于 0 才允许打开，由脚本通过 `CPCQuitScreenEnable` 增减 |
+
+0x41dbe0（导出名 `CPCQuitScreenShow`）打开或关闭画面，并暂停或恢复游戏；0x41d8b0 判断此刻能否打开（菜单、对话框、地图等打开时不行）；0x41d780 处理确认，状态 3 选“是”时调用 `exit(0)`。补丁打开画面后把状态直接设为 3。选“否”时游戏会回到状态 1 的列表；如果画面是 Alt+F4 打开的，补丁随即关闭它，直接回到游戏。
+
+不能打开游戏画面时用 `MessageBoxW` 询问，选“是”则 `PostQuitMessage(0)`，与标题画面的退出相同（0x4a06f0）。按住 Alt 时的 F4 不再传给游戏，否则会触发“恢复默认”。

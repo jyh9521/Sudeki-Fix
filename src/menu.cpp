@@ -522,13 +522,15 @@ void Replace(int slot, Fn& original, Fn replacement) {
 
 }  // namespace
 
+std::wstring MenuTextFor(const std::wstring& id) { return Text(id); }
+
 void InstallMenu() {
-    if (!CheckMenuCode()) return;
-    CollectSizes();
     for (const std::wstring& dir : ModDirs()) {
         const std::wstring file = dir + L"sudekifix_lang.ini";
         if (GetFileAttributesW(file.c_str()) != INVALID_FILE_ATTRIBUTES) g_lang_files.push_back(file);
     }
+    if (!CheckMenuCode()) return;
+    CollectSizes();
     Replace(1, o.destroy, &OnDestroy);
     Replace(2, o.update, &OnUpdate);
     Replace(4, o.build, &OnBuild);

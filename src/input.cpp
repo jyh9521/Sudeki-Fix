@@ -79,6 +79,9 @@ bool Reserved(int code) {
     }
 }
 
+// F4 belongs to the window while Alt is held; in the game it restores defaults.
+bool IsAltF4(int code) { return code == 0x3E && GetAsyncKeyState(VK_MENU) < 0; }
+
 void StepCapture() {
     if (g_capture == Capture::Off) return;
     int down = km::kNone;
@@ -109,6 +112,7 @@ HRESULT STDMETHODCALLTYPE HookGetDeviceState(IDirectInputDevice8A* dev, DWORD si
     Kind kind = KindOf(dev);
     auto bytes = static_cast<uint8_t*>(data);
     if (kind == Kind::Keyboard && size >= 256) {
+        if (IsAltF4(0x3E)) bytes[0x3E] = 0;
         for (int i = 0; i < 256; ++i) {
             if ((bytes[i] & 0x80) && !(g_keys_raw[i] & 0x80)) NotePress(i);
         }
@@ -187,6 +191,7 @@ HRESULT STDMETHODCALLTYPE HookGetDeviceData(IDirectInputDevice8A* dev, DWORD str
         int src = CodeOf(kind, e.ofs);
         if (src >= 0) {
             uint8_t pressed = (e.data & 0x80) ? 0x80 : 0;
+            if (pressed && IsAltF4(src)) continue;
             if (src < km::kMouseBase) g_keys_raw[src] = pressed;
             else g_buttons_raw[src - km::kMouseBase] = pressed;
             if (pressed) NotePress(src);

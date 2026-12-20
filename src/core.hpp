@@ -8,7 +8,7 @@
 
 #include "../include/sudekifix_api.h"
 
-#define SUDEKIFIX_VERSION "0.4.1"
+#define SUDEKIFIX_VERSION "0.5.0"
 
 namespace sfx {
 
@@ -52,6 +52,7 @@ extern uintptr_t g_image_base;               // actual base of SUDEKI.exe
 bool CheckGameVersion();
 bool CheckMenuCode();
 bool CheckPadCode();
+bool CheckQuitCode();
 void InstallDisplay();
 void InstallVfs();
 void LoadModPlugins();
@@ -61,6 +62,7 @@ void OnRenderWindow();
 void LoadKeyMap(const std::wstring& ini);
 void HookDirectInput(void* direct_input);
 void InstallMenu();
+std::wstring MenuTextFor(const std::wstring& id);  // translated text, see menu_text.hpp
 std::vector<std::wstring> ModDirs();         // enabled mods, lowest priority first
 
 // ------------------------------------------------------------------ util

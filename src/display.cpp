@@ -13,6 +13,7 @@
 
 #include "game.hpp"
 #include "padicons.hpp"
+#include "quit.hpp"
 
 namespace sfx {
 namespace {
@@ -198,6 +199,7 @@ void LimitFrame() {
 HRESULT STDMETHODCALLTYPE My_Present(IDirect3DDevice9* dev, const RECT* src, const RECT* dst, HWND wnd, const RGNDATA* dirty) {
     RunFrameCallbacks(dev);
     UpdatePadIcons(dev);
+    UpdateQuit();
     LimitFrame();
     return o_Present(dev, src, dst, wnd, dirty);
 }

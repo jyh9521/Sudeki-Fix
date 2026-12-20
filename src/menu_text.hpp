@@ -74,6 +74,8 @@ constexpr MenuText kMenuText[] = {
     {L"Value.Windowed", L"Windowed"},
     {L"Value.PressKey", L"Press a key"},
     {L"Value.NoKey", L"None"},
+    // shown in a Windows message box by Alt+F4 where the game has no quit screen
+    {L"Quit.Question", L"Quit to Windows? Progress since your last save will be lost."},
 };
 
 }  // namespace sfx

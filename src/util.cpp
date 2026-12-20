@@ -156,23 +156,19 @@ bool CheckGameVersion() {
     return true;
 }
 
-bool CheckMenuCode() {
-    for (const auto& s : game::kMenuSignatures) {
+template <size_t N>
+static bool CheckFeature(const game::Signature (&signatures)[N], const char* consequence) {
+    for (const auto& s : signatures) {
         if (CheckSignature(s)) continue;
-        Log("options menu: signature mismatch at %08X; settings pages disabled", (unsigned)s.address);
+        Log("signature mismatch at %08X; %s", (unsigned)s.address, consequence);
         return false;
     }
     return true;
 }
 
-bool CheckPadCode() {
-    for (const auto& s : game::kPadSignatures) {
-        if (CheckSignature(s)) continue;
-        Log("controller: signature mismatch at %08X; left to the game", (unsigned)s.address);
-        return false;
-    }
-    return true;
-}
+bool CheckMenuCode() { return CheckFeature(game::kMenuSignatures, "settings pages disabled"); }
+bool CheckPadCode() { return CheckFeature(game::kPadSignatures, "controller left to the game"); }
+bool CheckQuitCode() { return CheckFeature(game::kQuitSignatures, "Alt+F4 left to the game"); }
 
 static void WritePointer(void** slot, void* value) {
     DWORD old;
