@@ -2,8 +2,8 @@
 //
 // The menu (class UILayerOptionsMenu) has nine rows, each tied to one of nine
 // stored values. Its list box can hold more entries and scrolls, so OPTIONS
-// gets a tenth entry that opens a settings page; from there a row opens the
-// key page. Pages swap the entries of the list box. The game's refresh routine
+// gets a tenth entry that opens a settings page; from there rows open the
+// pages for keys and controller buttons. Pages swap the entries of the list box. The game's refresh routine
 // only draws nine fixed rows, so it is run on what those rows should show at
 // the moment; the game's own values are put back right after. List, highlight,
 // help window, fades and sounds stay the game's.
@@ -15,6 +15,7 @@
 #include "game.hpp"
 #include "input.hpp"
 #include "menu_text.hpp"
+#include "padicons.hpp"
 
 namespace sfx {
 namespace {
@@ -22,7 +23,7 @@ namespace {
 namespace km = keymap;
 
 constexpr int kRows = 9;   // rows on screen, and the game's own entries
-enum Page { kOptions, kSettingsPage, kKeysPage };
+enum Page { kOptions, kSettingsPage, kKeysPage, kPadPage };
 
 // ---------------------------------------------------- layout of the menu
 // Offsets in UILayerOptionsMenu
@@ -166,7 +167,6 @@ struct Setting {
     void (*change)(Config&, int dir);
 };
 
-constexpr int kKeysRow = 8;
 const Setting kSettings[] = {
     {L"WindowMode",
      [](const Config& c) { return Text(c.mode == 0 ? L"Value.Fullscreen" : c.mode == 2 ? L"Value.Windowed" : L"Value.Borderless"); },
@@ -189,11 +189,27 @@ const Setting kSettings[] = {
      [](Config& c, int d) { c.shadow_size = Step({0, 1024, 2048, 4096}, c.shadow_size, d); }},
     {L"VSync", [](const Config& c) { return OnOff(c.vsync); }, [](Config& c, int) { c.vsync = !c.vsync; }},
     {L"FPSLimit", [](const Config& c) { return c.fps_limit > 0 ? std::to_wstring(c.fps_limit) : Text(L"Value.Off"); },
-     [](Config& c, int d) { c.fps_limit = Step({0, 30, 60, 120, 144}, c.fps_limit, d); }},
+     [](Config& c, int d) { c.fps_limit = Step({0, 30, 60, 90, 120, 144, 165, 240}, c.fps_limit, d); }},
+    {L"FOV", [](const Config& c) { return c.fov > 0 ? std::to_wstring(c.fov) : Text(L"Value.Original"); },
+     [](Config& c, int d) { c.fov = Step({0, 65, 70, 75, 80, 85, 90, 100, 110}, c.fov, d); }},
+    {L"CameraDistance",
+     [](const Config& c) {
+         if (c.camera_distance == 100) return Text(L"Value.Original");
+         wchar_t text[16];
+         swprintf_s(text, L"%.2fx", c.camera_distance / 100.0);
+         return std::wstring(text);
+     },
+     [](Config& c, int d) { c.camera_distance = Step({75, 100, 125, 150, 175, 200, 250}, c.camera_distance, d); }},
+    {L"Subtitles",
+     [](const Config& c) { return Text(c.subtitles <= 0 ? L"Value.Off" : c.subtitles == 1 ? L"Value.Small" : c.subtitles == 2 ? L"Value.Medium" : L"Value.Large"); },
+     [](Config& c, int d) { c.subtitles = Step({0, 1, 2, 3}, c.subtitles, d); }},
     {L"VoiceFix", [](const Config& c) { return OnOff(c.relax_audio_cap); }, [](Config& c, int) { c.relax_audio_cap = !c.relax_audio_cap; }},
-    {L"Keys", nullptr, nullptr},  // opens the key page
+    {L"Keys", nullptr, nullptr},  // these two open a page
+    {L"Buttons", nullptr, nullptr},
     {L"Mods", [](const Config& c) { return OnOff(c.mods); }, [](Config& c, int) { c.mods = !c.mods; }},
 };
+
+constexpr int kKeysRow = 11, kButtonsRow = 12;
 
 // The game's default key of each action (launcherdata\DefaultOptions.xml).
 struct KeyRow {
@@ -208,6 +224,18 @@ constexpr KeyRow kKeyRows[] = {
     {L"Key.QuickShot1", 0x02}, {L"Key.QuickShot2", 0x03}, {L"Key.QuickShot3", 0x04}, {L"Key.QuickShot4", 0x05},
     {L"Key.QuickSkill1", 0x06}, {L"Key.QuickSkill2", 0x07}, {L"Key.QuickSkill3", 0x08}, {L"Key.QuickSkill4", 0x09}, {L"Key.QuickSkill5", 0x0A},
     {L"Key.QuickSave", km::kQuickSave}, {L"Key.QuickLoad", km::kQuickLoad},
+};
+
+// The game's controller buttons and what they do (fixed in SUDEKI.exe).
+struct ButtonRow {
+    const wchar_t* id;
+    int button;
+};
+constexpr ButtonRow kButtonRows[] = {
+    {L"Button.Attack", padmap::kA}, {L"Button.Strong", padmap::kX}, {L"Button.Sweep", padmap::kB}, {L"Button.QuickMenu", padmap::kY},
+    {L"Button.LockOn", padmap::kLT}, {L"Button.Block", padmap::kRT}, {L"Button.PrevCharacter", padmap::kLB}, {L"Button.NextCharacter", padmap::kRB},
+    {L"Button.Item1", padmap::kUp}, {L"Button.Item2", padmap::kRight}, {L"Button.Item3", padmap::kDown}, {L"Button.Item4", padmap::kLeft},
+    {L"Button.LeftStick", padmap::kLS}, {L"Button.RightStick", padmap::kRS}, {L"Button.MainMenu", padmap::kStart}, {L"Button.Quit", padmap::kBack},
 };
 
 // ------------------------------------------------------------------- pages
@@ -225,6 +253,7 @@ int g_state;               // the menu's state at the last update
 bool g_editing;            // g_edit and g_keys hold this visit's changes
 Config g_edit, g_saved;
 km::Map g_keys, g_saved_keys;
+padmap::Map g_buttons, g_saved_buttons;
 int g_capture_row = -1;
 ULONGLONG g_capture_until;
 BYTE g_value_buffer[(kRows + 1) * kTextSize];
@@ -236,24 +265,47 @@ std::wstring ReadText(const BYTE* slot) {
 }
 
 int RowCount(int page) {
-    return page == kOptions ? kRows + 1 : page == kSettingsPage ? static_cast<int>(std::size(kSettings)) : static_cast<int>(std::size(kKeyRows));
+    switch (page) {
+        case kOptions: return kRows + 1;
+        case kSettingsPage: return static_cast<int>(std::size(kSettings));
+        case kKeysPage: return static_cast<int>(std::size(kKeyRows));
+        default: return static_cast<int>(std::size(kButtonRows));
+    }
 }
 
 // Is this entry one of ours (and not one of the game's nine)?
 bool Ours(int row) { return g_page != kOptions || row >= kRows; }
 
 std::wstring RowName(int page, int row) {
-    return Text(page == kOptions ? L"Options" : page == kSettingsPage ? kSettings[row].id : kKeyRows[row].id);
+    return Text(page == kOptions ? L"Options" : page == kSettingsPage ? kSettings[row].id : page == kKeysPage ? kKeyRows[row].id : kButtonRows[row].id);
 }
-std::wstring RowInfo(int page, int row) { return page == kKeysPage ? Text(L"Key.Info") : Text((page == kOptions ? L"Options" : std::wstring(kSettings[row].id)) + L".Info"); }
+std::wstring RowInfo(int page, int row) {
+    if (page == kKeysPage) return Text(L"Key.Info");
+    if (page == kPadPage) return Text(L"Button.Info");
+    return Text((page == kOptions ? L"Options" : std::wstring(kSettings[row].id)) + L".Info");
+}
+
+// How a controller button is called on the page.
+std::wstring ButtonName(int button) {
+    static constexpr const wchar_t* kArrows[] = {L"Value.DpadUp", L"Value.DpadDown", L"Value.DpadLeft", L"Value.DpadRight"};
+    if (button >= padmap::kUp && button <= padmap::kRight) return Text(kArrows[button - padmap::kUp]);
+    if (button == padmap::kBack) return L"Back";
+    if (button == padmap::kStart) return L"Start";
+    return Widen(padmap::Name(button).c_str());
+}
 
 std::wstring RowValue(int page, int row) {
     if (page == kOptions) return Text(L"Value.Open");
     if (page == kSettingsPage) {
         if (row == kKeysRow) return Text(g_keys.Empty() ? L"Value.Default" : L"Value.Custom");
+        if (row == kButtonsRow) return Text(g_buttons.Empty() ? L"Value.Default" : L"Value.Custom");
         return kSettings[row].show(g_edit);
     }
-    if (row == g_capture_row) return Text(L"Value.PressKey");
+    if (row == g_capture_row) return Text(page == kPadPage ? L"Value.PressButton" : L"Value.PressKey");
+    if (page == kPadPage) {
+        const int button = g_buttons.PhysicalFor(kButtonRows[row].button);
+        return button == padmap::kNone ? Text(L"Value.NoKey") : ButtonName(button);
+    }
     const int key = g_keys.PhysicalFor(kKeyRows[row].game_key);
     return key == km::kNone ? Text(L"Value.NoKey") : Widen(km::Name(key).c_str());
 }
@@ -334,6 +386,7 @@ void BeginEditing() {
     g_editing = true;
     g_saved = g_edit = ReadConfig(IniPath());
     g_saved_keys = g_keys = CurrentKeyMap();
+    g_saved_buttons = g_buttons = CurrentPadMap();
 }
 
 void Save() {
@@ -341,17 +394,22 @@ void Save() {
     g_editing = false;
     bool ok = WriteConfig(IniPath(), g_edit);
     if (g_keys.target != g_saved_keys.target) ok = WriteKeyMap(IniPath(), g_keys) && ok;
+    if (g_buttons.target != g_saved_buttons.target) ok = WritePadMap(IniPath(), g_buttons) && ok;
     Log("options menu: settings %s", ok ? "saved" : "could not be written to SudekiFix.ini");
     // These can change while the game runs; the rest is read at the start.
     g_cfg.fps_limit = g_edit.fps_limit;
     g_cfg.anisotropy = g_edit.anisotropy;
     g_cfg.shadow_size = g_edit.shadow_size;
+    g_cfg.fov = g_edit.fov;
+    g_cfg.camera_distance = g_edit.camera_distance;
+    g_cfg.subtitles = g_edit.subtitles;
     UseKeyMap(g_keys);
+    UsePadMap(g_buttons);
 }
 
 void StopCapture() {
     if (g_capture_row < 0) return;
-    CancelCapture();
+    g_page == kPadPage ? CancelPadCapture() : CancelCapture();
     g_capture_row = -1;
 }
 
@@ -382,7 +440,7 @@ bool HandlePress(void* menu, int button) {  // true: done, the game need not see
     const int row = Row(menu);
     const bool accept = button == kAccept || button == kAccept2;
     const bool back = button == kBack || button == kBack2;
-    if (g_capture_row >= 0) {  // the keyboard is hidden now, so this is a controller
+    if (g_capture_row >= 0) {  // the device waited for is hidden, so this is another one
         if (back) {
             StopCapture();
             Refresh(menu);
@@ -416,13 +474,14 @@ bool HandlePress(void* menu, int button) {  // true: done, the game need not see
     }
     const bool change = button == kLeft || button == kRight;
     if (g_page == kSettingsPage) {
-        if (row == kKeysRow && accept) {
-            ShowPage(menu, kKeysPage, 0);
+        const bool opens = row == kKeysRow || row == kButtonsRow;
+        if (opens && accept) {
+            ShowPage(menu, row == kKeysRow ? kKeysPage : kPadPage, 0);
             PlayUiSound(game::kSndEnter);
         } else if (accept || back) {
             LeavePages(menu);
             PlayUiSound(game::kSndLeave);
-        } else if (change && row == kKeysRow) {
+        } else if (change && opens) {
             PlayUiSound(game::kSndFail);
         } else if (change) {
             kSettings[row].change(g_edit, button == kLeft ? -1 : 1);
@@ -441,14 +500,14 @@ bool HandlePress(void* menu, int button) {  // true: done, the game need not see
     if (accept || change) {
         g_capture_row = row;
         g_capture_until = GetTickCount64() + 10000;
-        BeginCapture();
+        g_page == kPadPage ? BeginPadCapture() : BeginCapture();
         Refresh(menu);
         PlayUiSound(game::kSndTick);
     } else if (back) {
-        ShowPage(menu, kSettingsPage, kKeysRow);
+        ShowPage(menu, kSettingsPage, g_page == kPadPage ? kButtonsRow : kKeysRow);
         PlayUiSound(game::kSndLeave);
     } else if (button == kRestore) {
-        g_keys.Reset();
+        g_page == kPadPage ? g_buttons.Reset() : g_keys.Reset();
         Refresh(menu);
         PlayUiSound(game::kSndTick);
     } else {
@@ -474,11 +533,13 @@ int __fastcall OnInput(void* menu, void*, int kind, int button, int extra) {
 
 void __fastcall OnUpdate(void* menu, void*, float dt) {
     if (g_capture_row >= 0) {
+        const bool pad = g_page == kPadPage;
         int key = km::kNone;
-        const bool done = CaptureDone(&key);
+        const bool done = pad ? PadCaptureDone(&key) : CaptureDone(&key);
         if (done || GetTickCount64() > g_capture_until) {
-            if (done && key != km::kNone) g_keys.Bind(kKeyRows[g_capture_row].game_key, key);
-            if (!done) CancelCapture();
+            if (done && pad && key != padmap::kNone) g_buttons.Bind(kButtonRows[g_capture_row].button, key);
+            if (done && !pad && key != km::kNone) g_keys.Bind(kKeyRows[g_capture_row].game_key, key);
+            if (!done) pad ? CancelPadCapture() : CancelCapture();
             g_capture_row = -1;
             Refresh(menu);
             if (done) PlayUiSound(game::kSndTick);

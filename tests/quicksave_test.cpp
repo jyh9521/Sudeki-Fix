@@ -12,8 +12,9 @@
 
 namespace sfx {
 void LoadKeyMap(const std::wstring&) {}
+void UpdateCamera() {}
 static std::wstring g_last_text;
-std::wstring MenuTextFor(const std::wstring& id) { return g_last_text = id; }
+std::wstring MenuTextFor(const std::wstring& id) { return id == L"Font" ? id : g_last_text = id; }
 }
 using namespace sfx;
 

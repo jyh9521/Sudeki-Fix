@@ -1,0 +1,236 @@
+PC2PC_Ailish_00
+00:00:00,000 --> 00:00:02,300
+Well, I am seldom allowed to travel alone,
+
+PC2PC_Ailish_00
+00:00:02,300 --> 00:00:04,900
+but I am not in the best of
+moods with Yemi in any case.
+
+PC2PC_Ailish_02
+00:00:00,000 --> 00:00:04,500
+Mmm, that was quite a refreshing
+little dust-up. Not bad for a girl.
+
+PC2PC_Ailish_03
+00:00:00,000 --> 00:00:05,500
+These animals seem friendly enough. I'm
+not so sure about their hygiene, though.
+
+PC2PC_Ailish_04
+00:00:00,000 --> 00:00:02,600
+I can't believe they actually live in tents.
+
+PC2PC_Ailish_05
+00:00:00,000 --> 00:00:02,600
+Don't you find the animal
+girl a little abrupt?
+
+PC2PC_Ailish_06
+00:00:00,000 --> 00:00:01,600
+Can we go home now?
+
+PC2PC_Ailish_07
+00:00:00,000 --> 00:00:02,200
+This place gives me the creeps.
+
+PC2PC_Ailish_08
+00:00:00,000 --> 00:00:04,800
+Well, I guess I am learning from you,
+Buki, but I'm no Shadani warrior yet.
+
+PC2PC_Ailish_09
+00:00:00,000 --> 00:00:04,900
+Excellent work, Buki. You must come and stay
+as my guest when we sail back to the palace.
+
+PC2PC_Ailish_10
+00:00:00,000 --> 00:00:02,900
+It is further than I have
+been without a guard, too.
+
+PC2PC_Ailish_11
+00:00:00,000 --> 00:00:03,400
+This place is so similar to Brightwater,
+
+PC2PC_Ailish_11
+00:00:03,400 --> 00:00:06,600
+it makes me think of Denzi and
+Yemi and how much I miss them.
+
+PC2PC_Ailish_12
+00:00:00,000 --> 00:00:03,700
+When I get back, I promise never
+to be cross with Yemi again.
+
+PC2PC_Ailish_13
+00:00:00,000 --> 00:00:03,300
+I think it's time we women changed the tune.
+
+PC2PC_Alexine_02
+00:00:00,000 --> 00:00:01,300
+Too long.
+
+PC2PC_Alexine_03
+00:00:00,000 --> 00:00:02,800
+We'll all be changed forever
+after we merge together.
+
+PC2PC_Alexine_04
+00:00:00,000 --> 00:00:02,600
+We must trust in Caprine's direction.
+
+PC2PC_Elco_03
+00:00:00,000 --> 00:00:02,400
+What a remarkable land!
+
+PC2PC_Elco_03
+00:00:02,600 --> 00:00:06,600
+This proves again that all I
+know is that I know nothing.
+
+PC2PC_Elco_04
+00:00:00,000 --> 00:00:04,100
+It was more exciting than I would
+have liked, but you did well, Tal.
+
+PC2PC_Elco_04
+00:00:04,200 --> 00:00:06,500
+I will recommend a promotion for you.
+
+PC2PC_Elco_05
+00:00:00,000 --> 00:00:03,600
+Well, Tal, how are you finding
+me as your commanding officer?
+
+PC2PC_Elco_06
+00:00:00,000 --> 00:00:03,000
+Your father is very fond
+of his own voice, isn't he?
+
+PC2PC_Elco_07
+00:00:00,000 --> 00:00:02,500
+Tal, did the girls have the crystal with them?
+
+PC2PC_Elco_08
+00:00:00,000 --> 00:00:05,100
+Of course, you're correct. I didn't mean
+to imply that it was more important that...
+
+PC2PC_Elco_09
+00:00:00,000 --> 00:00:02,500
+How did you find me here, Lord Talos?
+
+PC2PC_Elco_10
+00:00:00,000 --> 00:00:04,100
+So what brought you to Haskilia then, Talos?
+
+PC2PC_Elco_11
+00:00:00,000 --> 00:00:02,600
+I hope I'm doing the right thing for Haskilia.
+
+PC2PC_Elco_12
+00:00:00,000 --> 00:00:02,900
+How could I have let this
+situation get so out of hand?
+
+PC2PC_Elco_13
+00:00:00,000 --> 00:00:03,700
+Regrets and remorse are
+all my actions deserve.
+
+PC2PC_Elco_14
+00:00:00,000 --> 00:00:03,400
+I must have been mad to turn
+my back on Tal and Ailish.
+
+PC2PC_Elco_15
+00:00:00,000 --> 00:00:03,400
+How could I have let this
+situation get so out of hand?
+
+PC2PC_Elco_16
+00:00:00,000 --> 00:00:02,700
+Come on, my dear. We can't
+afford to be sluggish.
+
+PC2PC_Elco_17
+00:00:00,000 --> 00:00:01,600
+My darling, stay close to me!
+
+PC2PC_Elco_18
+00:00:00,000 --> 00:00:01,300
+Please, be careful!
+
+Devils_Belch_Olivitess_11
+00:00:00,000 --> 00:00:05,200
+This is the Shrine of Olivitess.
+Rest, ye who enter.
+
+kren_corridorspeech1
+00:00:00,000 --> 00:00:01,600
+Intruder detected.
+
+kren_corridorspeech2
+00:00:00,000 --> 00:00:03,900
+This area is off-limits to
+humans. Please evacuate.
+
+kren_corridorspeech3
+00:00:00,000 --> 00:00:04,600
+Warning! Activate robot guard.
+Destroy all intruders.
+
+kren_corridorspeech4
+00:00:00,000 --> 00:00:01,900
+I am watching you.
+
+kren_corridorspeech5
+00:00:00,000 --> 00:00:03,100
+There is no escape from the Krenn system.
+
+kren_corridorspeech6
+00:00:00,000 --> 00:00:05,600
+Transentium is a precious resource.
+Please refrain from touching it, human.
+
+kren_introTSA_vox
+00:00:00,000 --> 00:00:03,000
+Anti-bio security systems activated.
+
+kren_introTSA_vox
+00:00:03,400 --> 00:00:08,900
+All human life is to be extinguished
+for reasons of efficiency and safety.
+
+kren_introTSA_vox
+00:00:09,400 --> 00:00:12,000
+Krenn systems, making life better.
+
+kren_spawn_open
+00:00:00,000 --> 00:00:03,000
+Anti-bio security systems activated.
+
+kren_spawn_open
+00:00:03,400 --> 00:00:08,900
+All human life is to be extinguished
+for reasons of efficiency and safety.
+
+kren_spawn_open
+00:00:09,400 --> 00:00:12,000
+Krenn systems, making life better.
+
+Kren_injured_vox_stage_1
+00:00:00,000 --> 00:00:10,700
+Malfunction. My brain is dying.
+Now running at 92%. Human error.
+
+Kren_injured_vox_stage_2
+00:00:00,000 --> 00:00:06,000
+Malfunction. 78%. I am the Krenn 5002.
+
+kren_death_vox
+00:00:00,000 --> 00:00:14,700
+Malfunction. 35%. Am I? 15%.
+Will I dream? Protocol ended. 0%.
+

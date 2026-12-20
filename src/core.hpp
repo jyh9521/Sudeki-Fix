@@ -8,7 +8,7 @@
 
 #include "../include/sudekifix_api.h"
 
-#define SUDEKIFIX_VERSION "0.6.0"
+#define SUDEKIFIX_VERSION "0.7.0"
 
 namespace sfx {
 
@@ -24,6 +24,11 @@ struct Config {
     int anti_aliasing = 4; // MSAA samples, 0/2/4/8; the game checks support
     int anisotropy = 16;   // 0: leave the game's filtering alone
     int shadow_size = 4096; // shadow map size, 0: the game's 512 and 1024
+    // [Camera]
+    int fov = 0;            // view angle of the normal camera, 0: the game's 60
+    int camera_distance = 100;  // percent
+    // [Subtitles]
+    int subtitles = 2;      // 0: off, 1-3: size
     // [Audio]
     int relax_audio_cap = 1;
     // [Mods]
@@ -57,6 +62,9 @@ bool CheckQuitCode();
 bool CheckShadowCode();
 bool CheckTextImageCode();
 bool CheckQuickSaveCode();
+bool CheckCameraCode();
+bool CheckCameraSpringCode();
+bool CheckVoiceCode();
 void InstallDisplay();
 void InstallVfs();
 void LoadModPlugins();

@@ -10,7 +10,10 @@
 | 任意分辨率 | 默认跟随桌面分辨率，也可以指定渲染分辨率，画面会缩放到窗口大小 |
 | 抗锯齿 | 2× / 4× / 8× MSAA；显卡不支持时自动关闭 |
 | 各向异性过滤 | 最高 16×，按显卡能力取上限 |
-| 垂直同步与帧率上限 | 默认 60 帧，因为原版在高帧率下镜头和物理会出问题 |
+| 垂直同步与帧率上限 | 设置页里可以开关垂直同步，帧率上限可选 30 到 240 或不限，默认 60 |
+| 高帧率镜头修复 | 原版镜头的跟随速度随帧率升高而变慢，超过 60 帧会跟不上人物、卡进墙和地面；补丁让它在任何帧率下都按 60 帧时的速度跟随 |
+| 视野角度、镜头距离 | 探索、战斗镜头都可以调，视野 65° 到 110°（原版 60°），距离 0.75 到 2.5 倍，改完立即生效 |
+| 字幕 | 给原版没有文字的语音加字幕：11 段过场动画、队友闲聊、Krenn 的警告等。自带英文，大小可选，默认开启 |
 | 语音速度修复 | 相当于加了 `-relax_audio_cap` 启动参数 |
 | 游戏内设置 | 在游戏自带的 OPTIONS 菜单里直接改上面的选项和按键，见下文 |
 | 按键映射 | 在 OPTIONS 菜单里改，或在 `SudekiFix.ini` 的 `[KeyMap]` 里写 `实际按键=游戏按键`，可以互换、禁用按键，鼠标键和键盘键也能互相映射 |
@@ -19,9 +22,10 @@
 | 文本里的图标 | 对白、教程里的按键图标按文本指定的宽度绘制；原版按图片原尺寸画，扳机、十字键、Back 会大一倍 |
 | 手柄 | 启动游戏后再连接手柄也能用；界面上的按键图标跟随最后使用的设备，用手柄时显示手柄图标，用键盘操作时显示键盘图标；截图、切换窗口的快捷键和鼠标点击不会切换图标 |
 | Alt+F4 | 弹出游戏自己的“退出到 Windows？”确认；菜单、过场和读取画面里游戏没有这个画面，改用 Windows 对话框询问 |
+| 手柄按键映射 | 在设置页的 Custom Controller Buttons 里改，或在 `SudekiFix.ini` 的 `[PadMap]` 里写；扳机、十字键、摇杆按下都能改，菜单里的按键不变 |
 | 模组加载 | `SudekiFix\mods\<名称>\` 中的文件按原路径替换游戏文件；模组可以附带插件 DLL |
 
-计划中：Hor+ 宽屏视野、UI 按原比例显示。
+计划中：UI 按原比例显示。
 
 ## 安装
 
@@ -30,6 +34,7 @@
 ```
 dinput8.dll
 SudekiFix\SudekiFix.ini
+SudekiFix\subtitles\
 SudekiFix\mods\
 ```
 
@@ -43,9 +48,10 @@ SudekiFix\mods\
 
 - 设置页：左右键改数值，Enter 或 Esc 返回 OPTIONS。
 - 按键页：选中一项后按 Enter，再按想用的新键；Esc 保留原来的键。新键原来的功能会换到旧键上。
+- 手柄按键页：选中一项后按确认，再按想用的手柄键并松开。只在操作角色时生效；教程里的按键图标仍显示原来的键。
 - 改动在返回时自动写进 `SudekiFix.ini`。F3 看说明，F4 把当前这一页恢复默认。
 - 没有单独的按键开关：改过任何按键就启用自定义按键，恢复默认就是关闭。
-- 各向异性过滤、阴影分辨率、帧率上限和按键返回后立即生效；标有 (restart) 的项目下次启动游戏时生效。
+- 各向异性过滤、阴影分辨率、帧率上限、视野、镜头距离、字幕和按键返回后立即生效；标有 (restart) 的项目下次启动游戏时生效。
 - 方向键、Enter、Esc、F3、F4 和 Windows 键用来操作菜单，不能选作新键。要改它们，请编辑 `SudekiFix.ini` 的 `[KeyMap]`。
 
 模组可以翻译这些页面：在模组文件夹放 `sudekifix_lang.ini`（UTF-16 LE，带 BOM），在 `[Menu]` 下写 `编号=译文`，编号见 [src/menu_text.hpp](src/menu_text.hpp)。
@@ -55,6 +61,12 @@ SudekiFix\mods\
 每个子文件夹是一个模组，里面的文件按游戏目录的结构摆放。例如 `mods\zh-CN\Fonts.baf` 会代替游戏的 `Fonts.baf`。`mod.ini` 可以设置启用、优先级和插件，见 `SudekiFix\mods\README.txt`。插件接口在 [include/sudekifix_api.h](include/sudekifix_api.h)。
 
 简体中文汉化就是这样一个模组：[Sudeki-CN](https://github.com/jyh9521/Sudeki-CN)。
+
+## 字幕文件
+
+字幕是 UTF-8 的 SubRip（`.srt`）文件，英文版在 `SudekiFix\subtitles\`：每段过场动画一个文件，与 `movies` 里的影片同名；游玩中的语音都在 `voices.srt`，时间行上面写的是声音事件的名字而不是序号，时间从这条语音开始算。
+
+模组把翻译放在自己的 `subtitles\` 文件夹，文件名相同即可。没有翻译的影片和语音显示英文。字体由 `sudekifix_lang.ini` 的 `Font` 指定。
 
 ## 构建
 
@@ -69,6 +81,8 @@ build\pad_test.exe "<游戏目录>\SUDEKI.exe"                    # 离线检查
 build\quit_test.exe "<游戏目录>\SUDEKI.exe"                   # 离线检查 Alt+F4
 build\render_test.exe "<游戏目录>\SUDEKI.exe"                 # 离线检查阴影与文本里的图片
 build\quicksave_test.exe "<游戏目录>\SUDEKI.exe"              # 离线检查即时存档
+build\camera_test.exe "<游戏目录>\SUDEKI.exe"                 # 离线检查视野、镜头距离和高帧率修复
+build\subtitles_test.exe "<游戏目录>\SUDEKI.exe"              # 离线检查字幕
 powershell -ExecutionPolicy Bypass -File tools/package.ps1   # dist\SudekiFix-<版本>.zip
 ```
 

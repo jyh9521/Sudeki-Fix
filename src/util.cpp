@@ -85,6 +85,9 @@ Config ReadConfig(const std::wstring& ini) {
     c.anti_aliasing = ReadInt(ini, L"Graphics", L"AntiAliasing", d.anti_aliasing);
     c.anisotropy = ReadInt(ini, L"Graphics", L"Anisotropy", d.anisotropy);
     c.shadow_size = ReadInt(ini, L"Graphics", L"ShadowResolution", d.shadow_size);
+    c.fov = ReadInt(ini, L"Camera", L"FOV", d.fov);
+    c.camera_distance = ReadInt(ini, L"Camera", L"Distance", d.camera_distance);
+    c.subtitles = ReadInt(ini, L"Subtitles", L"Size", d.subtitles);
     c.relax_audio_cap = ReadInt(ini, L"Audio", L"RelaxAudioCap", d.relax_audio_cap);
     c.mods = ReadInt(ini, L"Mods", L"Enable", d.mods);
     c.log = ReadInt(ini, L"Debug", L"Log", d.log);
@@ -111,6 +114,9 @@ bool WriteConfig(const std::wstring& ini, const Config& c) {
     put_int(L"Graphics", L"AntiAliasing", old.anti_aliasing, c.anti_aliasing);
     put_int(L"Graphics", L"Anisotropy", old.anisotropy, c.anisotropy);
     put_int(L"Graphics", L"ShadowResolution", old.shadow_size, c.shadow_size);
+    put_int(L"Camera", L"FOV", old.fov, c.fov);
+    put_int(L"Camera", L"Distance", old.camera_distance, c.camera_distance);
+    put_int(L"Subtitles", L"Size", old.subtitles, c.subtitles);
     put_int(L"Audio", L"RelaxAudioCap", old.relax_audio_cap, c.relax_audio_cap);
     put_int(L"Mods", L"Enable", old.mods, c.mods);
     return ok;
@@ -119,9 +125,9 @@ bool WriteConfig(const std::wstring& ini, const Config& c) {
 void LoadConfig() {
     const std::wstring ini = IniPath();
     g_cfg = ReadConfig(ini);
-    Log("config: mode=%d size=%dx%d vsync=%d fps=%d aa=%d aniso=%d shadows=%d relax_audio=%d mods=%d", g_cfg.mode,
+    Log("config: mode=%d size=%dx%d vsync=%d fps=%d aa=%d aniso=%d shadows=%d fov=%d distance=%d subtitles=%d relax_audio=%d mods=%d", g_cfg.mode,
         g_cfg.width, g_cfg.height, g_cfg.vsync, g_cfg.fps_limit, g_cfg.anti_aliasing, g_cfg.anisotropy, g_cfg.shadow_size,
-        g_cfg.relax_audio_cap, g_cfg.mods);
+        g_cfg.fov, g_cfg.camera_distance, g_cfg.subtitles, g_cfg.relax_audio_cap, g_cfg.mods);
     LoadKeyMap(ini);
 }
 
@@ -174,6 +180,9 @@ bool CheckQuitCode() { return CheckFeature(game::kQuitSignatures, "Alt+F4 left t
 bool CheckShadowCode() { return CheckFeature(game::kShadowSignatures, "shadows left to the game"); }
 bool CheckTextImageCode() { return CheckFeature(game::kTextImageSignatures, "pictures in text left to the game"); }
 bool CheckQuickSaveCode() { return CheckFeature(game::kQuickSaveSignatures, "quick save disabled"); }
+bool CheckVoiceCode() { return CheckFeature(game::kVoiceSignatures, "no subtitles for voices"); }
+bool CheckCameraSpringCode() { return CheckFeature(game::kCameraSpringSignatures, "camera springs left to the game"); }
+bool CheckCameraCode() { return CheckFeature(game::kCameraSignatures, "cameras left to the game"); }
 
 static void WritePointer(void** slot, void* value) {
     DWORD old;

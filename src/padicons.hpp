@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "core.hpp"
+#include "padmap.hpp"
 
 namespace sfx {
 
@@ -23,5 +24,18 @@ void InstallPad(HMODULE game);
 bool PadInUse();                            // the player's last input came from a controller
 void NoteKeyboardInput();
 void UpdatePadIcons(IDirect3DDevice9* dev);  // once per frame
+
+// Button remapping, [PadMap] in SudekiFix.ini. It applies while the player is
+// in control of the character; menus keep the buttons their pictures show.
+padmap::Map CurrentPadMap();
+void UsePadMap(const padmap::Map& map);
+void LoadPadMap(const std::wstring& ini);
+bool WritePadMap(const std::wstring& ini, const padmap::Map& map);
+
+// Wait for the player to press a controller button, like BeginCapture() for
+// keys. There is no button to cancel with.
+void BeginPadCapture();
+void CancelPadCapture();
+bool PadCaptureDone(int* button);
 
 }  // namespace sfx

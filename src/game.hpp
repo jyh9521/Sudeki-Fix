@@ -80,6 +80,18 @@ constexpr uintptr_t kLoadGameSave = 0x501690;        // cdecl(index), exported a
 constexpr uintptr_t kLoadSelected = 0x484650;        // stdcall(UILayerSave*)
 constexpr uintptr_t kMainLoopPeek = 0x68dbf1;        // after the first PeekMessageA of a frame
 
+// Cameras (see docs/TECHNICAL.md).
+constexpr uintptr_t kCameraManager = 0x7c2f30;       // CCameraManager*
+constexpr uintptr_t kCameraSets = 0x7c3018;          // list of the sets read from camera.cfg
+constexpr uintptr_t kCameraUseSet = 0x4e8360;        // eax = camera, stack: counted reference
+// Methods of the sound banks: 1 number of a cue by name, 5 play, 6 stop.
+constexpr uintptr_t kSoundBankTable = 0x6e1f68;
+// The cameras that follow the player: exploration, combat, boss combat.
+constexpr uintptr_t kFollowCameras[] = {0x6d9854, 0x6d98e4, 0x6d9984};
+constexpr int kFollowCameraStep = 20;                // place in those tables
+constexpr uintptr_t kFollowCameraStepCode = 0x47b6e0;  // thiscall, stack: the state of this frame
+constexpr size_t kStateSpringTime = 0xc;             // seconds, squared by the three springs
+
 // Window class the renderer creates (0x68d970).
 constexpr const char* kRenderWindowClass = "Render Window";
 
@@ -152,6 +164,27 @@ constexpr Signature kQuickSaveSignatures[] = {
     {0x49cb4d, {0x83, 0x7d, 0x44, 0x00}, 4, 0},                          // main menu enabled
     {0x404fa0, {0x8a, 0x81, 0xd4, 0x00, 0x00, 0x00, 0xc3}, 7, 0},        // CGroupPlayers::InCombat
     {0x427480, {0x8a, 0x41, 0x28, 0xc3}, 4, 0},                          // CGameSpeed::IsGamePaused
+};
+
+// Only the view angle and the camera distance need these.
+constexpr Signature kCameraSignatures[] = {
+    {0x4e8360, {0x51, 0x53, 0x56, 0x8b, 0xf0, 0x83, 0x7e, 0x3c}, 8, 0},
+    {0x436900, {0xa3, 0x30, 0x2f, 0x7c, 0x00, 0xc3}, 6, 1},                    // the manager's constructor
+    {0x518938, {0x8b, 0x35, 0x18, 0x30, 0x7c, 0x00}, 6, 2},                    // mov esi, first set
+    {0x518850, {0x33, 0xc0, 0x33, 0xc9, 0x53, 0x8d, 0x50, 0x01}, 8, 0},        // place of a value in a set
+    {0x5185b6, {0xe8, 0x95, 0x02, 0x00, 0x00, 0x8b, 0x57, 0x44}, 8, 0},
+};
+constexpr Signature kVoiceSignatures[] = {
+    {0x680b90, {0x8b, 0x44, 0x24, 0x04, 0x53, 0x8b, 0x58, 0x1c}, 8, 0},        // number of a cue by name
+    {0x681610, {0x8b, 0x44, 0x24, 0x08, 0x85, 0xc0, 0x74, 0x21}, 8, 0},        // play a cue
+    {0x680c30, {0x83, 0x7c, 0x24, 0x08, 0xff, 0x56, 0x75, 0x44}, 8, 0},        // stop a cue
+    {0x68af0d, {0x8b, 0x10, 0x8b, 0x52, 0x04}, 5, 0},                          // the game calls by table
+};
+constexpr Signature kCameraSpringSignatures[] = {
+    {0x47b6e0, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf0, 0x81, 0xec}, 8, 0},
+    {0x47d5b7, {0xd8, 0x4e, 0x0c, 0xd8, 0x4e, 0x0c}, 6, 0},                    // height: the time, twice
+    {0x47cae0, {0xd9, 0x46, 0x0c}, 3, 0},                                      // distance
+    {0x47caeb, {0xd9, 0x46, 0x0c, 0xde, 0xca}, 5, 0},
 };
 
 }  // namespace sfx::game

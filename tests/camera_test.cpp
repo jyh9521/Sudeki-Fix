@@ -1,0 +1,153 @@
+// Offline check of the view angle and camera distance (src/camera.cpp).
+//   build\camera_test.exe <path to SUDEKI.exe>
+// Maps the game's image as data. The sets are made up; their values are read
+// back with the game's own routine, and a stand-in camera takes its set
+// through the game's own code.
+#include <cmath>
+#include <cstdio>
+#include <map>
+#include <vector>
+
+#include "../src/camera.hpp"
+#include "../src/game.hpp"
+
+namespace sfx {
+static bool g_in_control;
+bool PlayerInControl() { return g_in_control; }
+void LoadKeyMap(const std::wstring&) {}
+}
+using namespace sfx;
+
+static int g_failed = 0, g_checks = 0;
+#define CHECK(c) do { ++g_checks; if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); ++g_failed; } } while (0)
+
+template <typename T>
+static T& At(void* p, size_t ofs) { return *reinterpret_cast<T*>(static_cast<BYTE*>(p) + ofs); }
+
+struct CameraSet {
+    BYTE record[0x14] = {}, set[0x48] = {};
+    std::vector<float> values;
+    CameraSet(CameraSet* next, CameraSet* parent, const std::map<int, float>& v) {
+        At<void*>(record, 0) = next ? next->record : nullptr;
+        At<void*>(record, 8) = set;
+        At<int>(record, 0x10) = 4;
+        At<void*>(set, 4) = parent ? parent->record : nullptr;
+        for (auto& e : v) {
+            At<uint32_t>(set, 8 + e.first / 32 * 4) |= 1u << (e.first % 32);
+            values.push_back(e.second);
+        }
+        At<float*>(set, 0x44) = values.data();
+    }
+};
+
+static float Get(CameraSet& c, int key) {
+    const uintptr_t fn = GameAddr(0x518580);
+    void* set = c.set;
+    float value;
+    __asm {
+        mov eax, key
+        mov ecx, set
+        call fn
+        fstp value
+    }
+    return value;
+}
+// The place a spring of the game pulls something to in half a second.
+static bool g_fixed;
+static float g_step_time;
+static void __fastcall Step(void*, void*, void* state) { g_step_time = At<float>(state, 0xc); }
+static float Follow(int fps) {
+    BYTE camera[0xe0] = {}, data[0x500] = {}, target[0x20] = {};
+    At<float>(data, 0x4f0) = 75;   // spring
+    At<float>(data, 0x4f4) = -20;  // damping
+    float place = 0;
+    for (int i = 0; i < fps / 2; ++i) {
+        void* state[8] = {camera, data, nullptr, nullptr, nullptr, nullptr, target, nullptr};
+        At<float>(state, 8) = At<float>(state, 0xc) = 1.0f / fps;
+        if (g_fixed) {
+            void** table = reinterpret_cast<void**>(GameAddr(game::kFollowCameras[i % 3]));
+            reinterpret_cast<void(__thiscall*)(void*, void*)>(table[game::kFollowCameraStep])(&table, state);
+            At<float>(state, 0xc) = g_step_time;
+        }
+        place += reinterpret_cast<float(__thiscall*)(void*, float, float)>(GameAddr(0x558110))(state, place, 10);
+    }
+    return place;
+}
+static bool Near(float a, double b) { return std::fabs(a - b) < 0.01; }
+
+int wmain(int argc, wchar_t** argv) {
+    HMODULE image = argc < 2 ? nullptr : LoadLibraryExW(argv[1], nullptr, DONT_RESOLVE_DLL_REFERENCES);
+    if (!image) {
+        printf("SKIP camera: pass the path of SUDEKI.exe\n");
+        return 2;
+    }
+    g_cfg.log = 0;
+    g_image_base = reinterpret_cast<uintptr_t>(image);
+    DWORD old;
+    VirtualProtect(reinterpret_cast<void*>(GameAddr(0x7c2000)), 0x2000, PAGE_READWRITE, &old);
+
+    std::map<int, float> all;
+    for (int i = 0; i < 0xc8; ++i) all[i] = 1000.0f + i;
+    for (const auto& e : std::map<int, float>{{2, 0.5f}, {3, 50.0f}, {4, 60.0f}, {7, 3.0f}, {8, 9.0f}, {9, 1.0f}, {0xa, 12.0f}, {0xb, 6.0f}, {0x1b, 1.5f}, {0x1c, 2.0f}, {0x1d, 2.5f}, {0x1e, 3.5f}}) all[e.first] = e.second;
+    CameraSet base(nullptr, nullptr, all);
+    CameraSet wide(&base, &base, {{4, 110.0f}, {0x1e, 5.5f}, {0x3d, 8.0f}});
+
+    const float at30 = Follow(30), at60 = Follow(60), at240 = Follow(240);
+    InstallCamera();
+    VirtualProtect(reinterpret_cast<void*>(GameAddr(game::kFollowCameraStepCode)), 16, PAGE_EXECUTE_READWRITE, &old);
+    BYTE* code = reinterpret_cast<BYTE*>(GameAddr(game::kFollowCameraStepCode));
+    code[0] = 0xE9;
+    At<int>(code, 1) = static_cast<int>(reinterpret_cast<BYTE*>(&Step) - code - 5);
+    FlushInstructionCache(GetCurrentProcess(), code, 16);
+    g_fixed = true;
+    const float fixed30 = Follow(30), fixed60 = Follow(60), fixed144 = Follow(144), fixed240 = Follow(240);
+    printf("camera after half a second: 60 fps %.2f, 240 fps %.2f; fixed 60 fps %.2f, 144 fps %.2f, 240 fps %.2f of 10\n", at60, at240, fixed60, fixed144, fixed240);
+    CHECK(at240 < at60 * 0.5f && Near(fixed30, at30) && Near(fixed60, at60));
+    CHECK(std::fabs(fixed144 - at60) < 0.1f && std::fabs(fixed240 - at60) < 0.1f);
+
+    UpdateCamera();  // nothing loaded yet
+    At<void*>(reinterpret_cast<void*>(GameAddr(game::kCameraSets)), 0) = wide.record;
+    UpdateCamera();
+    CHECK(Get(base, 4) == 60 && Get(wide, 4) == 110 && Get(wide, 0xb) == 6);  // the defaults change nothing
+
+    g_cfg.fov = 90;
+    g_cfg.camera_distance = 150;
+    UpdateCamera();
+    CHECK(Near(Get(base, 4), 90));
+    CHECK(Near(Get(wide, 4), 2 * std::atan(std::tan(55 * 3.14159265 / 180) * std::sqrt(3.0)) * 180 / 3.14159265));
+    CHECK(Near(Get(base, 7), 4.5) && Near(Get(base, 8), 13.5) && Near(Get(base, 0xa), 18) && Near(Get(base, 0xb), 9) && Near(Get(base, 0x1c), 3));
+    CHECK(Near(Get(base, 0x1d), 3) && Near(Get(base, 0x1e), 4.5) && Near(Get(wide, 0x1e), 7.5) && Near(Get(wide, 0x3d), 12));
+    CHECK(Get(base, 9) == 1 && Get(base, 0x1b) == 1.5f && Get(base, 2) == 0.5f && Get(base, 3) == 50 && Get(base, 0xc) == 1012 && Get(base, 0xc7) == 1199);
+
+    // A camera in use gets its set again, once the player is in control.
+    BYTE manager[0x60] = {}, camera[0x80] = {}, transform[0xe0] = {};
+    At<void*>(manager, 0x24 + 4) = camera;
+    At<void*>(camera, 0x34) = transform;
+    At<void*>(camera, 0x38) = base.record;
+    At<void*>(reinterpret_cast<void*>(GameAddr(game::kCameraManager)), 0) = manager;
+    UpdateCamera();
+    CHECK(At<float>(transform, 0xd0) == 0);
+    g_in_control = true;
+    UpdateCamera();
+    CHECK(Near(At<float>(transform, 0xd0), 3.14159265 / 2) && At<float>(transform, 0xd4) == 0.5f && At<float>(transform, 0xd8) == 50);
+    CHECK(At<int>(base.record, 0x10) == 4 && At<void*>(camera, 0x38) == base.record);
+    At<float>(transform, 0xd0) = 0;
+    UpdateCamera();
+    CHECK(At<float>(transform, 0xd0) == 0);
+
+    // Back to the original, exactly.
+    g_cfg.fov = 0;
+    g_cfg.camera_distance = 100;
+    UpdateCamera();
+    CHECK(Near(At<float>(transform, 0xd0), 3.14159265 / 3));
+    bool same = true;
+    for (auto& e : all) same = same && Get(base, e.first) == e.second;
+    CHECK(same && Get(wide, 4) == 110 && Get(wide, 0x1e) == 5.5f);
+
+    if (g_failed) {
+        printf("%d of %d checks failed\n", g_failed, g_checks);
+        return 1;
+    }
+    printf("PASS camera (%d checks)\n", g_checks);
+    return 0;
+}

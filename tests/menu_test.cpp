@@ -18,6 +18,7 @@
 #include "../src/input.hpp"
 
 // Parts of the DLL the test does not link.
+#include "../src/padicons.hpp"
 #include "../src/quicksave.hpp"
 
 namespace sfx {
@@ -27,6 +28,15 @@ std::vector<std::wstring> ModDirs() { return {}; }
 static int g_keyboard_notes;
 void NoteKeyboardInput() { ++g_keyboard_notes; }
 int g_quick_saves, g_quick_loads;
+static padmap::Map g_pad_map;
+static int g_pad_press = -1;  // what the stand-in controller is pressing
+static bool g_pad_capture;
+padmap::Map CurrentPadMap() { return g_pad_map; }
+void UsePadMap(const padmap::Map& map) { g_pad_map = map; }
+bool WritePadMap(const std::wstring&, const padmap::Map&) { return true; }
+void BeginPadCapture() { g_pad_capture = true; g_pad_press = -1; }
+void CancelPadCapture() { g_pad_capture = false; }
+bool PadCaptureDone(int* button) { return g_pad_press >= 0 && (*button = g_pad_press, g_pad_capture = false, true); }
 void RequestQuick(Quick what) { ++(what == Quick::Save ? g_quick_saves : g_quick_loads); }
 }  // namespace sfx
 
@@ -392,10 +402,10 @@ int wmain(int argc, wchar_t** argv) {
     // Confirming it opens the settings page.
     const int applied = g_applied;
     Press(kAccept);
-    CHECK(At<int>(g_menu.data(), 0x4c) == 3 && g_applied == applied && SelectedRow() == 0 && Entries() == 10);
-    CHECK(RowName(0) == L"Window Mode (restart)" && RowName(8) == L"Custom Keys" && RowName(4) == L"Shadow Resolution");
+    CHECK(At<int>(g_menu.data(), 0x4c) == 3 && g_applied == applied && SelectedRow() == 0 && Entries() == 14);
+    CHECK(RowName(0) == L"Window Mode (restart)" && RowName(11) == L"Custom Keys" && RowName(12) == L"Custom Controller Buttons" && RowName(4) == L"Shadow Resolution");
     CHECK(Value(0) == L"Borderless" && Value(1) == L"Desktop" && Value(2) == L"4x" && Value(3) == L"16x");
-    CHECK(Value(4) == L"4096" && Value(6) == L"60" && Value(8) == L"Custom");  // G=H is in the file
+    CHECK(Value(4) == L"4096" && Value(6) == L"60" && Value(7) == L"Original" && Value(8) == L"Original");
     for (int i = 0; i < 9; ++i) CHECK(!SliderShown(i) && TextShown(i));
     CHECK(g_played_up == 0 && g_played_down == 1 && Highlight() == 0);
     CHECK(Global<int>(game::kSoundMute) == 1);
@@ -417,14 +427,30 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(g_help_name == L"Frame Rate Limit" && SelectedRow() == 6);
     At<int>(g_menu.data(), 0x4c) = 3;
     Press(kRestore);
-    CHECK(Value(6) == L"60" && Value(0) == L"Borderless" && Value(8) == L"Custom" && At<int>(g_menu.data(), 0x4c) == 3);
+    CHECK(Value(6) == L"60" && Value(0) == L"Borderless" && At<int>(g_menu.data(), 0x4c) == 3);
     Press(kRight);
-    CHECK(Value(6) == L"120");
+    CHECK(Value(6) == L"90");
+    Press(kDown);
+    Press(kRight, 3);
+    CHECK(Value(7) == L"75");
+    Press(kDown);
+    Press(kRight, 2);
+    CHECK(Value(8) == L"1.50x");
+    Press(kLeft, 3);
+    CHECK(Value(8) == L"0.75x");
+    Press(kDown);
+    CHECK(FirstRow() == 1 && Value(8) == L"Medium");
+    Press(kRight);
+    CHECK(Value(8) == L"Large");
+    Press(kRight);
+    CHECK(Value(8) == L"Off");
 
     // Going back returns to OPTIONS, not out of it, and keeps the change.
     Press(kBack);
     CHECK(At<int>(g_menu.data(), 0x4c) == 3 && SelectedRow() == 9 && NativePageIntact());
-    CHECK(ReadConfig(ini).fps_limit == 120 && g_cfg.fps_limit == 120);
+    CHECK(ReadConfig(ini).fps_limit == 90 && g_cfg.fps_limit == 90);
+    CHECK(ReadConfig(ini).fov == 75 && g_cfg.fov == 75 && ReadConfig(ini).camera_distance == 75 && g_cfg.camera_distance == 75);
+    CHECK(ReadConfig(ini).subtitles == 0 && g_cfg.subtitles == 0);
     Press(kBack);
     CHECK(At<int>(g_menu.data(), 0x4c) == 13);
 
@@ -438,9 +464,9 @@ int wmain(int argc, wchar_t** argv) {
 
     // The key page is one scrolling list, opened from the settings page.
     Press(kAccept);
-    Press(kDown, 8);
+    Press(kDown, 11);
     Press(kRight);
-    CHECK(Entries() == 10);
+    CHECK(Entries() == 14 && Value(8) == L"Custom");  // G=H is in the file
     Press(kAccept);
     CHECK(Entries() == 29 && SelectedRow() == 0 && RowName(0) == L"Move Forward" && RowName(28) == L"Quick Load");
     CHECK(Value(0) == L"W" && Value(5) == L"SPACE" && Value(6) == L"MOUSE1");
@@ -481,11 +507,42 @@ int wmain(int argc, wchar_t** argv) {
     Frame({});
     CHECK(Value(0) == L"J");
     Press(kBack);
-    CHECK(Entries() == 10 && SelectedRow() == 8 && Value(8) == L"Custom");
+    CHECK(Entries() == 14 && SelectedRow() == 11 && Value(8) == L"Custom");
     Press(kAccept2);                                                       // any confirm on this row opens the keys
     CHECK(Entries() == 29);
     Press(kBack2);
+    // The controller page.
+    Press(kDown);
+    CHECK(SelectedRow() == 12 && Value(8) == L"Default");
+    Press(kRight);
+    CHECK(Entries() == 14);
+    Press(kAccept);
+    CHECK(Entries() == 16 && SelectedRow() == 0 && RowName(0) == L"Normal Attack / Action" && RowName(15) == L"Quit Screen");
+    CHECK(Value(0) == L"A" && Value(4) == L"LT" && Value(8) == L"D-Pad Up");
+    Press(kAccept);
+    CHECK(Value(0) == L"Press a button" && g_pad_capture);
+    Press(kDown);
+    CHECK(SelectedRow() == 0);
+    Update();
+    CHECK(Value(0) == L"Press a button");
+    g_pad_press = padmap::kRT;
+    Update();
+    CHECK(Value(0) == L"RT" && Value(5) == L"A");
+    Press(kAccept);
+    Press(kBack);  // Esc of the keyboard
+    CHECK(!g_pad_capture && Value(0) == L"RT" && Entries() == 16);
     Press(kBack);
+    CHECK(Entries() == 14 && SelectedRow() == 12 && Value(8) == L"Custom" && Value(7) == L"Custom");
+    Press(kBack);
+    CHECK(g_pad_map.target[padmap::kRT] == padmap::kA && g_pad_map.target[padmap::kA] == padmap::kRT);
+    Press(kAccept);
+    Press(kDown, 12);
+    Press(kAccept);
+    Press(kRestore);
+    CHECK(Value(0) == L"A");
+    Press(kBack);
+    Press(kBack);
+    CHECK(g_pad_map.Empty());
     CHECK(SelectedRow() == 9 && NativePageIntact());
     CHECK(Frame({kI})[kW] == 0x80 && Frame({kI})[kI] == 0 && Frame({kW})[kI] == 0x80);
     CHECK(Frame({0x24})[kP] == 0x80 && Frame({0x22})[0x23] == 0x80);      // G=H from the file survived
@@ -516,7 +573,7 @@ int wmain(int argc, wchar_t** argv) {
 
     // Restoring the keys turns the remapping off.
     Press(kAccept);
-    Press(kDown, 8);
+    Press(kDown, 11);
     Press(kAccept);
     Press(kRestore);
     CHECK(Value(0) == L"W");
@@ -528,7 +585,7 @@ int wmain(int argc, wchar_t** argv) {
 
     // Closing the menu any other way puts the game's page back.
     Press(kAccept);
-    Press(kDown, 8);
+    Press(kDown, 11);
     Press(kAccept);
     Press(kDown, 12);
     reinterpret_cast<void(__fastcall*)(void*, void*, int)>(MenuVtable()[6])(g_menu.data(), nullptr, 0);

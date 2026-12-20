@@ -15,6 +15,8 @@
 namespace sfx {
 void LoadKeyMap(const std::wstring&) {}  // the test does not link input.cpp
 static int g_saves, g_loads;
+static bool g_in_control = true;
+bool PlayerInControl() { return g_in_control; }
 void RequestQuick(Quick what) { ++(what == Quick::Save ? g_saves : g_loads); }
 }
 using namespace sfx;
@@ -147,6 +149,11 @@ int wmain(int argc, wchar_t** argv) {
         }
     }
 
+    wchar_t temp[MAX_PATH];
+    GetTempPathW(MAX_PATH, temp);
+    g_fix_dir = std::wstring(temp) + L"sudekifix_pad_test_";
+    const std::wstring ini = IniPath();
+    DeleteFileW(ini.c_str());
     void* fakes[3] = {reinterpret_cast<void*>(&FakeGetCapabilities), reinterpret_cast<void*>(&FakeGetState), reinterpret_cast<void*>(&FakeSetState)};
     Poke(Import(0x69a264), fakes, sizeof(fakes));
     InstallPad(image);
@@ -197,6 +204,59 @@ int wmain(int argc, wchar_t** argv) {
     // Back alone reaches the game when it is let go, as one press.
     CHECK(buttons(XINPUT_GAMEPAD_BACK) == 0 && buttons(0) == XINPUT_GAMEPAD_BACK && buttons(0) == XINPUT_GAMEPAD_BACK);
     CHECK(buttons(0) == XINPUT_GAMEPAD_BACK && buttons(0) == 0 && g_saves == 1 && g_loads == 1);
+
+    // Remapping: A and RT swapped, Y without a function.
+    CHECK(CurrentPadMap().Empty());
+    WritePrivateProfileStringW(L"PadMap", L"Y", L"none", ini.c_str());
+    WritePrivateProfileStringW(L"PadMap", L"LS", L"nonsense", ini.c_str());
+    LoadPadMap(ini);
+    padmap::Map map = CurrentPadMap();
+    CHECK(map.target[padmap::kY] == padmap::kNone && map.target[padmap::kLS] == padmap::kLS);
+    map.Bind(padmap::kA, padmap::kRT);
+    CHECK(map.PhysicalFor(padmap::kA) == padmap::kRT && map.PhysicalFor(padmap::kRT) == padmap::kA && map.PhysicalFor(padmap::kY) == padmap::kNone);
+    CHECK(WritePadMap(ini, map));
+    LoadPadMap(ini);
+    CHECK(CurrentPadMap().target == map.target);
+    CHECK(buttons(XINPUT_GAMEPAD_A) == 0 && s.Gamepad.bRightTrigger == 255);
+    CHECK(buttons(XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_X) == XINPUT_GAMEPAD_X && s.Gamepad.bRightTrigger == 0);
+    CHECK(buttons(0) == 0);
+    g_state.Gamepad.bRightTrigger = 40;
+    CHECK(buttons(0) == 0 && s.Gamepad.bRightTrigger == 0);
+    g_state.Gamepad.bRightTrigger = 200;
+    CHECK(buttons(0) == XINPUT_GAMEPAD_A && s.Gamepad.bRightTrigger == 0);
+    g_in_control = false;                                                  // a menu opened with the button still down
+    CHECK(buttons(0) == XINPUT_GAMEPAD_A);
+    g_state.Gamepad.bRightTrigger = 0;
+    CHECK(buttons(0) == 0 && buttons(XINPUT_GAMEPAD_A) == XINPUT_GAMEPAD_A && buttons(0) == 0 && buttons(XINPUT_GAMEPAD_Y) == XINPUT_GAMEPAD_Y);
+    g_in_control = true;
+    buttons(0);
+    // The functions of Back and RB on other buttons still save.
+    map.Reset();
+    map.Bind(padmap::kBack, padmap::kLS);
+    map.Bind(padmap::kRB, padmap::kB);
+    UsePadMap(map);
+    CHECK(buttons(XINPUT_GAMEPAD_LEFT_THUMB) == 0 && buttons(XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_B) == 0 && g_saves == 2);
+    buttons(0);
+    CHECK(buttons(XINPUT_GAMEPAD_BACK) == XINPUT_GAMEPAD_LEFT_THUMB);
+    UsePadMap(padmap::Map());
+    CHECK(WritePadMap(ini, padmap::Map()));
+    LoadPadMap(ini);
+    CHECK(CurrentPadMap().Empty());
+    buttons(0);
+
+    // Choosing a new button: the game sees nothing until it is let go.
+    int chosen = 99;
+    buttons(XINPUT_GAMEPAD_A);
+    BeginPadCapture();
+    CHECK(buttons(XINPUT_GAMEPAD_A) == 0 && !PadCaptureDone(&chosen) && buttons(0) == 0 && !PadCaptureDone(&chosen));
+    CHECK(buttons(XINPUT_GAMEPAD_START) == 0 && !PadCaptureDone(&chosen));
+    CHECK(buttons(0) == 0 && PadCaptureDone(&chosen) && chosen == padmap::kStart);
+    CHECK(buttons(XINPUT_GAMEPAD_START) == XINPUT_GAMEPAD_START);
+    BeginPadCapture();
+    CancelPadCapture();
+    buttons(0);
+    CHECK(PadCaptureDone(&chosen) && chosen == padmap::kNone);
+    DeleteFileW(ini.c_str());
     buttons(XINPUT_GAMEPAD_A);
 
     // Icons: by hash, by name, and an unrelated texture.

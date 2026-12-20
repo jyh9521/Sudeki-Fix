@@ -168,6 +168,47 @@ void StepCombo(XINPUT_GAMEPAD* pad) {
     }
 }
 
+// ------------------------------------------------------------- button mapping
+padmap::Map g_map;
+padmap::Mapper g_mapper;
+enum class Capture { Off, WaitRelease, WaitPress, Drain };
+Capture g_capture = Capture::Off;
+int g_captured = padmap::kNone;
+
+void StepCapture(uint32_t pressed) {
+    if (g_capture == Capture::WaitPress) {
+        if (!pressed) return;
+        for (int i = 0; i < padmap::kButtons; ++i) {
+            if (pressed >> i & 1) g_captured = i;
+        }
+        g_capture = Capture::Drain;
+    } else if (!pressed) {
+        g_capture = g_capture == Capture::WaitRelease ? Capture::WaitPress : Capture::Off;
+    }
+}
+
+void MapButtons(XINPUT_GAMEPAD* pad) {
+    const uint32_t pressed = padmap::Pressed(pad->wButtons, pad->bLeftTrigger, pad->bRightTrigger);
+    static uint32_t last;
+    const bool hidden = g_capture != Capture::Off;
+    if (hidden) StepCapture(pressed);
+    const uint32_t mapped = g_mapper.Step(pressed, g_map, !g_map.Empty() && PlayerInControl());
+    const uint32_t shown = hidden ? 0 : mapped;
+    if (shown != last) ++g_packet;
+    last = shown;
+    if (!g_map.Empty()) {  // no half pressed trigger under another function
+        if (g_map.target[padmap::kLT] != padmap::kLT && pad->bLeftTrigger <= padmap::kTriggerThreshold) pad->bLeftTrigger = 0;
+        if (g_map.target[padmap::kRT] != padmap::kRT && pad->bRightTrigger <= padmap::kTriggerThreshold) pad->bRightTrigger = 0;
+    }
+    if (shown == pressed) return;  // the triggers keep their travel
+    pad->wButtons = 0;
+    for (int i = 0; i < padmap::kButtons; ++i) {
+        if (shown >> i & 1) pad->wButtons |= padmap::kBits[i];
+    }
+    pad->bLeftTrigger = shown >> padmap::kLT & 1 ? 255 : 0;
+    pad->bRightTrigger = shown >> padmap::kRT & 1 ? 255 : 0;
+}
+
 // The game drops its controller device for good when the first read fails, so
 // a missing controller reads as one nobody touches.
 DWORD WINAPI My_XInputGetState(DWORD, XINPUT_STATE* state) {
@@ -182,7 +223,10 @@ DWORD WINAPI My_XInputGetState(DWORD, XINPUT_STATE* state) {
     } else {
         now = {};
     }
-    if (!choosing_icons) StepCombo(&now.Gamepad);
+    if (!choosing_icons) {
+        MapButtons(&now.Gamepad);
+        StepCombo(&now.Gamepad);
+    }
     now.dwPacketNumber = g_packet;
     if (state) *state = now;
     // "Not connected" makes the game load the keyboard icons.
@@ -305,7 +349,54 @@ std::vector<PadArt> LoadPadArt(const std::wstring& game_dir) {
     return arts;
 }
 
+padmap::Map CurrentPadMap() { return g_map; }
+void UsePadMap(const padmap::Map& map) { g_map = map; }
+
+void LoadPadMap(const std::wstring& ini) {
+    g_map.Reset();
+    for (int i = 0; i < padmap::kButtons; ++i) {
+        wchar_t value[32];
+        GetPrivateProfileStringW(L"PadMap", Widen(padmap::kNames[i]).c_str(), L"", value, 32, ini.c_str());
+        if (!*value) continue;
+        const int to = padmap::Parse(Narrow(value));
+        if (to == -2) {
+            Log("controller: unknown button \"%s\" for %s", Narrow(value).c_str(), padmap::kNames[i]);
+            continue;
+        }
+        g_map.target[i] = static_cast<int8_t>(to);
+        Log("controller: %s -> %s", padmap::kNames[i], padmap::Name(to).c_str());
+    }
+}
+
+bool WritePadMap(const std::wstring& ini, const padmap::Map& map) {
+    bool ok = true;
+    for (int i = 0; i < padmap::kButtons; ++i) {
+        const std::wstring key = Widen(padmap::kNames[i]);
+        const std::wstring value = Widen(padmap::Name(map.target[i]).c_str());
+        wchar_t old[32];
+        GetPrivateProfileStringW(L"PadMap", key.c_str(), L"", old, 32, ini.c_str());
+        if (map.target[i] == i && !*old) continue;
+        ok = WritePrivateProfileStringW(L"PadMap", key.c_str(), map.target[i] == i ? nullptr : value.c_str(), ini.c_str()) && ok;
+    }
+    return ok;
+}
+
+void BeginPadCapture() {
+    g_captured = padmap::kNone;
+    g_capture = Capture::WaitRelease;
+}
+void CancelPadCapture() {
+    g_captured = padmap::kNone;
+    if (g_capture != Capture::Off) g_capture = Capture::Drain;
+}
+bool PadCaptureDone(int* button) {
+    if (g_capture != Capture::Off) return false;
+    *button = g_captured;
+    return true;
+}
+
 void InstallPad(HMODULE game) {
+    LoadPadMap(IniPath());
     if (!CheckPadCode()) return;
     g_art = LoadPadArt(g_game_dir);
     g_pad_textures.resize(g_art.size());

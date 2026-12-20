@@ -20,3 +20,11 @@ SudekiFix pages of the in-game options menu:
   [Menu]
   WindowMode=...
   Value.On=...
+  ; font of subtitles and messages, for example Microsoft YaHei UI
+  Font=...
+
+Optional mods\<name>\subtitles\ translates the subtitles. The files are
+SubRip files in UTF-8, named like the English ones in SudekiFix\subtitles:
+one for each movie, and voices.srt for speech during play, where the line
+above the times is the name of the sound instead of a number. Files and
+sounds a mod leaves out stay English.

@@ -1,0 +1,170 @@
+// Field of view and camera distance.
+//
+// Everything the game's cameras do comes from camera.cfg: named sets of up to
+// 207 values, each set naming a parent for the values it leaves out. The sets
+// stay in memory from the start of the game to its end, so the angles and
+// distances in them are scaled there. Cutscenes bring their own lens and are
+// not affected. A camera copies its set when it is switched to it, so after a
+// change the active cameras are given their sets once more, with the routine
+// the game uses for that.
+#include "camera.hpp"
+
+#include <cmath>
+#include <map>
+
+#include "game.hpp"
+#include "quicksave.hpp"
+
+namespace sfx {
+namespace {
+
+template <typename T>
+T& At(void* object, size_t offset) { return *reinterpret_cast<T*>(static_cast<BYTE*>(object) + offset); }
+template <typename T>
+T& Global(uintptr_t va) { return *reinterpret_cast<T*>(GameAddr(va)); }
+
+struct Set;
+// What the game passes around: a counted reference to a set.
+struct Record {
+    Record* next;
+    uint32_t unused;
+    Set* set;
+    uint32_t unused2;
+    uint32_t users;  // times 4; the low bits are flags
+};
+struct Set {
+    uint32_t unused;
+    Record* parent;
+    uint32_t present[7];  // one bit per value
+    char name[32];
+    float* values;        // only those present
+};
+static_assert(offsetof(Set, name) == 0x24 && offsetof(Set, values) == 0x44 && offsetof(Record, users) == 0x10, "must match the game's records");
+
+// Numbers of the values (names at 0x6c3760).
+constexpr int kViewAngles[] = {0x04, 0xa8, 0xa9};
+struct Distances {
+    int min, max, abs_max, normal;
+    int target_height, min_height_distance, height_at_min, height_at_max;
+};
+constexpr Distances kDistances[] = {
+    {0x07, 0x08, 0x0a, 0x0b, 0x1b, 0x1c, 0x1d, 0x1e},  // exploration
+    {0x39, 0x3a, 0x3c, 0x3d, 0x4c, 0x4d, 0x4e, 0x4f},  // combat
+    {0x6e, 0x6f, 0x71, 0x72, 0x7f, 0x80, 0x81, 0x82},  // boss fights
+};
+
+// The value in this set, null when it is left to the parent (0x518850).
+float* Own(Set* set, int key) {
+    if (!(set->present[key / 32] >> (key % 32) & 1)) return nullptr;
+    int at = 0;
+    for (int i = 0; i < key; ++i) at += set->present[i / 32] >> (i % 32) & 1;
+    return set->values + at;
+}
+
+std::map<float*, float> g_original;
+
+float Original(float* value) { return g_original.emplace(value, *value).first->second; }
+
+float Inherited(Set* set, int key, float fallback) {
+    for (int depth = 0; set && depth < 32; ++depth) {
+        if (float* v = Own(set, key)) return Original(v);
+        set = set->parent ? set->parent->set : nullptr;
+    }
+    return fallback;
+}
+
+constexpr double kHalfDegree = 3.14159265358979 / 360;
+
+// The setting is the angle of the normal camera, 60 degrees in the game. The
+// others keep their proportion to it.
+float ScaleAngle(float angle, int fov) {
+    if (fov <= 0 || angle <= 0 || angle >= 180) return angle;
+    return static_cast<float>(std::atan(std::tan(angle * kHalfDegree) / std::tan(60 * kHalfDegree) * std::tan(fov * kHalfDegree)) / kHalfDegree);
+}
+
+void ScaleSet(Set* set, int fov, float distance) {
+    for (int key : kViewAngles) {
+        if (float* v = Own(set, key)) *v = ScaleAngle(Original(v), fov);
+    }
+    for (const Distances& d : kDistances) {
+        for (int key : {d.min, d.max, d.abs_max, d.normal, d.min_height_distance}) {
+            if (float* v = Own(set, key)) *v = Original(v) * distance;
+        }
+        // Heights grow from the point looked at, which keeps the slope.
+        const float target = Inherited(set, d.target_height, 1.5f);
+        for (int key : {d.height_at_min, d.height_at_max}) {
+            if (float* v = Own(set, key)) *v = target + (Original(v) - target) * distance;
+        }
+    }
+}
+
+// The springs that make the camera keep its height, distance and angle move it
+// by force * time * time each frame, so it follows half as fast at 120 frames
+// per second as at 60 and is left behind, through floors and walls. One of the
+// two times has to stay at that of 60 frames per second.
+void __fastcall My_FollowCameraStep(void* self, void*, void* state) {
+    constexpr float kFrame = 1.0f / 60;
+    float& time = At<float>(state, game::kStateSpringTime);
+    if (time > 0 && time < kFrame) time = std::sqrt(time * kFrame);
+    reinterpret_cast<void(__thiscall*)(void*, void*)>(GameAddr(game::kFollowCameraStepCode))(self, state);
+}
+
+bool g_ready;
+Record* g_scaled_head;
+int g_fov, g_distance = 100;
+bool g_apply;
+
+// Gives the cameras in use their sets again.
+void Apply() {
+    void* manager = Global<void*>(game::kCameraManager);
+    if (!manager) return;
+    const uintptr_t use_set = GameAddr(game::kCameraUseSet);
+    for (int i = 0; i < 10; ++i) {
+        void* camera = At<void*>(manager, 0x24 + i * 4);
+        Record* record = camera ? At<Record*>(camera, 0x38) : nullptr;
+        if (!record || !record->set || !At<void*>(camera, 0x34)) continue;
+        record->users += 4;  // the reference passed on
+        __asm {
+            push record
+            mov eax, camera
+            call use_set
+        }
+    }
+}
+
+}  // namespace
+
+void UpdateCamera() {
+    if (!g_ready) return;
+    Record* head = Global<Record*>(game::kCameraSets);
+    if (!head) return;
+    const int fov = g_cfg.fov <= 0 ? 0 : g_cfg.fov < 40 ? 40 : g_cfg.fov > 120 ? 120 : g_cfg.fov;
+    const int distance = g_cfg.camera_distance < 50 ? 50 : g_cfg.camera_distance > 300 ? 300 : g_cfg.camera_distance;
+    const bool changed = fov != g_fov || distance != g_distance;
+    if (changed || (head != g_scaled_head && (fov || distance != 100))) {
+        g_scaled_head = head;
+        g_fov = fov;
+        g_distance = distance;
+        g_apply = true;
+        int n = 0;
+        for (Record* r = head; r; r = r->next, ++n) ScaleSet(r->set, fov, distance / 100.0f);
+        Log("camera: %d settings, view angle %d, distance %d%%", n, fov ? fov : 60, distance);
+    }
+    if (g_apply && PlayerInControl()) {
+        g_apply = false;
+        Apply();
+    }
+}
+
+void InstallCamera() {
+    g_ready = CheckCameraCode();
+    if (!CheckCameraSpringCode()) return;
+    for (uintptr_t table : game::kFollowCameras) {
+        void* object = reinterpret_cast<void*>(GameAddr(table));
+        void** slot = static_cast<void**>(object) + game::kFollowCameraStep;
+        if (reinterpret_cast<uintptr_t>(*slot) != GameAddr(game::kFollowCameraStepCode)) continue;
+        HookVtable(&object, game::kFollowCameraStep, reinterpret_cast<void*>(&My_FollowCameraStep));
+    }
+}
+
+}  // namespace sfx

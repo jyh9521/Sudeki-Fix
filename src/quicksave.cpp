@@ -14,10 +14,13 @@
 
 #include <intrin.h>
 
+#include <algorithm>
 #include <cmath>
 #include <set>
 
+#include "camera.hpp"
 #include "game.hpp"
+#include "screentext.hpp"
 
 namespace sfx {
 namespace {
@@ -30,12 +33,10 @@ T& Global(uintptr_t va) { return *reinterpret_cast<T*>(GameAddr(va)); }
 // ------------------------------------------------------------------- message
 std::wstring g_message;
 ULONGLONG g_message_until;
-bool g_message_new;
 
 void Show(const wchar_t* id) {
     g_message = MenuTextFor(id);
     g_message_until = GetTickCount64() + 2500;
-    g_message_new = true;
 }
 
 // ----------------------------------------------------------------- the player
@@ -245,114 +246,18 @@ PeekMessageA_t o_PeekMessageA;
 BOOL WINAPI My_PeekMessageA(LPMSG message, HWND wnd, UINT first, UINT last, UINT remove) {
     if (reinterpret_cast<uintptr_t>(_ReturnAddress()) == GameAddr(game::kMainLoopPeek) && !g_running) {
         g_running = true;
+        UpdateCamera();
         Step();
         g_running = false;
     }
     return o_PeekMessageA(message, wnd, first, last, remove);
 }
 
-// ------------------------------------------------------------------- drawing
-IDirect3DTexture9* g_texture;
-int g_text_width, g_text_height;
-
-// White text with a dark outline, rendered by Windows so every language works.
-bool MakeTexture(IDirect3DDevice9* dev, int screen_height) {
-    if (g_texture) g_texture->Release();
-    g_texture = nullptr;
-    const int size = std::max(16, screen_height / 32), border = size / 8 + 1;
-    HDC dc = CreateCompatibleDC(nullptr);
-    HFONT font = CreateFontW(-size, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Segoe UI");
-    HGDIOBJ old_font = SelectObject(dc, font);
-    RECT r{};
-    DrawTextW(dc, g_message.c_str(), -1, &r, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
-    const int w = r.right + 2 * border, h = r.bottom + 2 * border;
-    BITMAPINFO info{};
-    info.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
-    void* bits = nullptr;
-    HBITMAP bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
-    bool ok = false;
-    if (bitmap) {
-        HGDIOBJ old_bitmap = SelectObject(dc, bitmap);
-        SetTextColor(dc, RGB(255, 255, 255));
-        SetBkMode(dc, TRANSPARENT);
-        r = {border, border, w, h};
-        DrawTextW(dc, g_message.c_str(), -1, &r, DT_SINGLELINE | DT_NOPREFIX);
-        GdiFlush();
-        D3DLOCKED_RECT lock;
-        if (SUCCEEDED(dev->CreateTexture(w, h, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &g_texture, nullptr)) && SUCCEEDED(g_texture->LockRect(0, &lock, nullptr, 0))) {
-            const DWORD* source = static_cast<const DWORD*>(bits);
-            auto ink = [&](int x, int y) { return x < 0 || y < 0 || x >= w || y >= h ? 0 : static_cast<int>(source[y * w + x] & 0xFF); };
-            const int reach = border - 1;
-            for (int y = 0; y < h; ++y) {
-                auto row = reinterpret_cast<DWORD*>(static_cast<BYTE*>(lock.pBits) + y * lock.Pitch);
-                for (int x = 0; x < w; ++x) {
-                    int around = 0;
-                    for (int dy = -reach; dy <= reach; ++dy) {
-                        for (int dx = -reach; dx <= reach; ++dx) {
-                            if (dx * dx + dy * dy <= reach * reach) around = std::max(around, ink(x + dx, y + dy));
-                        }
-                    }
-                    const DWORD c = around ? static_cast<DWORD>(ink(x, y) * 255 / around) : 0;
-                    row[x] = (static_cast<DWORD>(around) << 24) | (c << 16) | (c << 8) | c;
-                }
-            }
-            g_texture->UnlockRect(0);
-            g_text_width = w;
-            g_text_height = h;
-            ok = true;
-        }
-        SelectObject(dc, old_bitmap);
-        DeleteObject(bitmap);
-    }
-    SelectObject(dc, old_font);
-    DeleteObject(font);
-    DeleteDC(dc);
-    return ok;
-}
-
-void DrawTexture(IDirect3DDevice9* dev, const D3DSURFACE_DESC& screen, DWORD alpha) {
-    struct Vertex {
-        float x, y, z, w;
-        DWORD colour;
-        float u, v;
-    };
-    const float left = (screen.Width - g_text_width) * 0.5f - 0.5f, top = screen.Height * 0.12f;
-    const float right = left + g_text_width, bottom = top + g_text_height;
-    const DWORD colour = (alpha << 24) | 0xFFFFFF;
-    const Vertex quad[4] = {{left, top, 0, 1, colour, 0, 0}, {right, top, 0, 1, colour, 1, 0}, {left, bottom, 0, 1, colour, 0, 1}, {right, bottom, 0, 1, colour, 1, 1}};
-    const D3DRENDERSTATETYPE off[] = {D3DRS_ZENABLE, D3DRS_LIGHTING, D3DRS_FOGENABLE, D3DRS_STENCILENABLE, D3DRS_ALPHATESTENABLE, D3DRS_SCISSORTESTENABLE, D3DRS_SRGBWRITEENABLE, D3DRS_CLIPPLANEENABLE, D3DRS_SEPARATEALPHABLENDENABLE};
-    for (D3DRENDERSTATETYPE s : off) dev->SetRenderState(s, FALSE);
-    dev->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
-    dev->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
-    dev->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
-    dev->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
-    dev->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
-    dev->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
-    dev->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
-    dev->SetVertexShader(nullptr);
-    dev->SetPixelShader(nullptr);
-    dev->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1);
-    dev->SetTexture(0, g_texture);
-    dev->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
-    dev->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
-    dev->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
-    dev->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
-    dev->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
-    dev->SetTextureStageState(0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
-    dev->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0);
-    dev->SetTextureStageState(0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
-    dev->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
-    dev->SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
-    dev->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT);
-    dev->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
-    dev->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
-    dev->SetSamplerState(0, D3DSAMP_SRGBTEXTURE, FALSE);
-    dev->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
-    dev->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
-    dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(Vertex));
-}
+ScreenText g_text;
 
 }  // namespace
+
+bool PlayerInControl() { return o_PeekMessageA && Playing(); }
 
 // Called by the input hooks, possibly twice for one key press.
 void RequestQuick(Quick what) {
@@ -365,39 +270,10 @@ void RequestQuick(Quick what) {
 
 void DrawQuickMessage(IDirect3DDevice9* dev) {
     const ULONGLONG now = GetTickCount64();
-    if (now >= g_message_until) {
-        if (g_texture) g_texture->Release();
-        g_texture = nullptr;
-        return;
-    }
-    if (dev->TestCooperativeLevel() != D3D_OK) return;
-    IDirect3DSurface9 *back = nullptr, *target = nullptr, *depth = nullptr;
-    IDirect3DStateBlock9* state = nullptr;
-    D3DSURFACE_DESC screen{};
-    if (FAILED(dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return;
-    back->GetDesc(&screen);
-    if (g_message_new || !g_texture) {
-        g_message_new = false;
-        if (!MakeTexture(dev, static_cast<int>(screen.Height))) g_message_until = 0;
-    }
-    if (g_message_until && SUCCEEDED(dev->CreateStateBlock(D3DSBT_ALL, &state))) {
-        dev->GetRenderTarget(0, &target);
-        dev->GetDepthStencilSurface(&depth);
-        if (SUCCEEDED(dev->SetRenderTarget(0, back))) {
-            dev->SetDepthStencilSurface(nullptr);
-            if (SUCCEEDED(dev->BeginScene())) {
-                DrawTexture(dev, screen, static_cast<DWORD>(std::min<ULONGLONG>(255, (g_message_until - now) / 2)));
-                dev->EndScene();
-            }
-        }
-        if (target) dev->SetRenderTarget(0, target);
-        dev->SetDepthStencilSurface(depth);
-        state->Apply();
-        state->Release();
-        if (target) target->Release();
-        if (depth) depth->Release();
-    }
-    back->Release();
+    if (now >= g_message_until) g_message.clear();
+    ScreenText::Style style;
+    style.alpha = g_message.empty() ? 0 : static_cast<int>(std::min<ULONGLONG>(255, (g_message_until - now) / 2));
+    g_text.Draw(dev, g_message, style);
 }
 
 void InstallQuickSave(HMODULE game) {
