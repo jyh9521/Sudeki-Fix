@@ -59,7 +59,10 @@ constexpr uintptr_t kShadowMapConstruct = 0x62cda0;
 constexpr uintptr_t kShadowMapDestroy = 0x62ceb0;
 
 // Pictures in text.
-constexpr uintptr_t kTextureVtable = 0x6dd7bc;       // entry 1 returns the size
+// Entry 1 returns the size. Pictures come as cResidentD3DTexture, made by
+// 0x5d6a90; the second is its base class. Each class has its own table.
+constexpr uintptr_t kTextureVtables[] = {0x6dd80c, 0x6dd7bc};
+constexpr uintptr_t kTextureSize = 0x5d6780;
 constexpr uintptr_t kTextImageSizeReturn = 0x522b71; // after the call that draws <img>
 
 // Saving, loading and what decides whether the player is in control (see
@@ -86,8 +89,8 @@ constexpr uintptr_t kCameraSets = 0x7c3018;          // list of the sets read fr
 constexpr uintptr_t kCameraUseSet = 0x4e8360;        // eax = camera, stack: counted reference
 // Methods of the sound banks: 1 number of a cue by name, 5 play, 6 stop.
 constexpr uintptr_t kSoundBankTable = 0x6e1f68;
-// The cameras that follow the player: exploration, combat, boss combat.
-constexpr uintptr_t kFollowCameras[] = {0x6d9854, 0x6d98e4, 0x6d9984};
+// The cameras that follow the player: exploration, combat, boss combat, climbing.
+constexpr uintptr_t kFollowCameras[] = {0x6d9854, 0x6d98e4, 0x6d9984, 0x6d9d44};
 constexpr int kFollowCameraStep = 20;                // place in those tables
 constexpr uintptr_t kFollowCameraStepCode = 0x47b6e0;  // thiscall, stack: the state of this frame
 constexpr size_t kStateSpringTime = 0xc;             // seconds, squared by the three springs

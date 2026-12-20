@@ -23,6 +23,9 @@ uintptr_t g_from_text;
 
 void __stdcall SizeInText(void* texture, const BYTE* node, Size* out) {
     o_GetSize(texture, out);
+    static bool told = false;
+    if (!told) Log("text: first picture is %dx%d, its tag asks for a width of %.0f", out->width, out->height, *reinterpret_cast<const float*>(node + 0x28));
+    told = true;
     const float width = *reinterpret_cast<const float*>(node + 0x28);
     if (!(width > 0) || out->width <= 0 || width >= static_cast<float>(out->width)) return;
     const float scale = width / static_cast<float>(out->width);
@@ -51,9 +54,11 @@ __declspec(naked) void My_GetSize() {
 void InstallTextImages() {
     if (!CheckTextImageCode()) return;
     g_from_text = GameAddr(game::kTextImageSizeReturn);
-    void* vtable = reinterpret_cast<void*>(GameAddr(game::kTextureVtable));
-    o_GetSize = reinterpret_cast<GetSize_t>(reinterpret_cast<void**>(vtable)[1]);
-    HookVtable(&vtable, 1, reinterpret_cast<void*>(&My_GetSize));
+    o_GetSize = reinterpret_cast<GetSize_t>(GameAddr(game::kTextureSize));
+    for (const uintptr_t address : game::kTextureVtables) {
+        void* vtable = reinterpret_cast<void*>(GameAddr(address));
+        HookVtable(&vtable, 1, reinterpret_cast<void*>(&My_GetSize));
+    }
     Log("text: pictures drawn at the size of their tag");
 }
 

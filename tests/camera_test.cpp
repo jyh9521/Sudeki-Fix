@@ -65,7 +65,7 @@ static float Follow(int fps) {
         void* state[8] = {camera, data, nullptr, nullptr, nullptr, nullptr, target, nullptr};
         At<float>(state, 8) = At<float>(state, 0xc) = 1.0f / fps;
         if (g_fixed) {
-            void** table = reinterpret_cast<void**>(GameAddr(game::kFollowCameras[i % 3]));
+            void** table = reinterpret_cast<void**>(GameAddr(game::kFollowCameras[i % 4]));
             reinterpret_cast<void(__thiscall*)(void*, void*)>(table[game::kFollowCameraStep])(&table, state);
             At<float>(state, 0xc) = g_step_time;
         }

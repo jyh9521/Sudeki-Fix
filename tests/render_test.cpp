@@ -91,37 +91,67 @@ static LONG WINAPI OnCrash(EXCEPTION_POINTERS* e) {
 }
 
 // ------------------------------------------------------------ pictures in text
-static int g_picture_width = 64, g_picture_height = 64;
-static void __fastcall PictureSize(void*, void*, int* out) {
-    out[0] = g_picture_width;
-    out[1] = g_picture_height;
-}
+// A texture made by the game's own constructor (0x5d6a90), so that it is of the
+// class the game uses for pictures, measured by the code that draws text.
+static BYTE g_picture[0x3c];
+__declspec(naked) static void NoLoad() { __asm ret 0x14 }
 #pragma warning(disable : 4740)  // jumps out of inline assembly
-static void Measure(float tag_width, int* result, bool from_text) {
+static void MakePicture(void** object) {
+    const uintptr_t constructor = GameAddr(0x5d6a90);
+    void* resource = g_picture;
+    __asm {
+        push esi
+        push 0
+        push 0
+        push 0
+        mov esi, object
+        mov eax, resource
+        mov edx, constructor
+        call edx
+        pop esi
+    }
+}
+static void SetPicture(uint16_t width, uint16_t height) {
+    At<void*>(g_picture, 4) = g_picture;  // loaded
+    At<uint16_t>(g_picture, 0x34) = width;
+    At<uint16_t>(g_picture, 0x36) = height;
+}
+static void Measure(void** object, float tag_width, int* result, bool from_text) {
     BYTE node[0x34] = {};
     At<float>(node, 0x28) = tag_width;
-    void** vtable = reinterpret_cast<void**>(GameAddr(game::kTextureVtable));
-    void* texture[2] = {vtable, nullptr};
-    void* fn = vtable[1];
-    const uintptr_t caller = GameAddr(game::kTextImageSizeReturn) - 2;  // the game's own "call edx"
-    void* self = texture;
-    void* where = node;
     if (!from_text) {
-        reinterpret_cast<void(__thiscall*)(void*, int*)>(fn)(self, result);
+        reinterpret_cast<void(__thiscall*)(void*, int*)>((*reinterpret_cast<void***>(object))[1])(object, result);
         return;
     }
+    const uintptr_t draw = GameAddr(0x522b5a);  // from "mov edx, [esi]" to the return of the call
+    void* where = node;
+    int width, height;
+    static void* s_frame;
+    void* back;
+    __asm mov back, offset done
+    Jump(game::kTextImageSizeReturn, back);
     __asm {
         pushad
-        push done
-        push result
-        mov ecx, self
+        mov esi, object
         mov edi, where
-        mov edx, fn
-        jmp caller
+        mov eax, draw
+        mov s_frame, esp
+        sub esp, 0x400
+        jmp eax
     done:
+        mov eax, [esp + 0x5c]
+        mov ecx, [esp + 0x60]
+        mov esp, s_frame
+        mov [esp + 0x1c], eax
+        mov [esp + 0x18], ecx
         popad
+        mov width, eax
+        mov height, ecx
     }
+    result[0] = width;
+    result[1] = height;
 }
+
 int wmain(int argc, wchar_t** argv) {
     HMODULE image = argc < 2 ? nullptr : LoadLibraryExW(argv[1], nullptr, DONT_RESOLVE_DLL_REFERENCES);
     if (!image) {
@@ -203,30 +233,34 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(size(0) == 1024 && size(1) == 512 && g_alive == 6);
 
     // ------------------------------------------------------- pictures in text
-    Writable(game::kTextImageSizeReturn, 1);
-    Game<BYTE>(game::kTextImageSizeReturn) = 0xC3;       // come back after the call
-    Writable(game::kTextureVtable, 8);
-    Game<void*>(game::kTextureVtable + 4) = reinterpret_cast<void*>(&PictureSize);
-    // the check wants the game's bytes; they are only patched after it
-    Game<BYTE>(game::kTextImageSizeReturn) = 0xD9;
-    InstallTextImages();
-    Game<BYTE>(game::kTextImageSizeReturn) = 0xC3;
-    CHECK(Game<void*>(game::kTextureVtable + 4) != reinterpret_cast<void*>(&PictureSize));
+    Jump(0x5d9800, reinterpret_cast<void*>(&NoLoad));
+    void* picture[2] = {};
+    MakePicture(picture);
+    CHECK(picture[0] == reinterpret_cast<void*>(GameAddr(0x6dd80c)) && picture[1] == g_picture);
+    SetPicture(64, 64);
     int s[2];
-    Measure(32, s, true);
+    BYTE original[5];
+    memcpy(original, &Game<BYTE>(game::kTextImageSizeReturn), 5);
+    Measure(picture, 32, s, true);
+    CHECK(s[0] == 64 && s[1] == 64);                     // the original draws it too large
+    memcpy(&Game<BYTE>(game::kTextImageSizeReturn), original, 5);
+    InstallTextImages();
+    Measure(picture, 32, s, true);
     CHECK(s[0] == 32 && s[1] == 32);                     // a 64x64 trigger tagged 32x24
-    Measure(32, s, false);
+    Measure(picture, 32, s, false);
     CHECK(s[0] == 64 && s[1] == 64);                     // anyone else asking
-    Measure(0, s, true);
+    Measure(picture, 0, s, true);
     CHECK(s[0] == 64 && s[1] == 64);                     // no width in the tag
-    Measure(100, s, true);
+    Measure(picture, 100, s, true);
     CHECK(s[0] == 64 && s[1] == 64);                     // never enlarged
-    g_picture_width = g_picture_height = 32;
-    Measure(32, s, true);
+    SetPicture(32, 32);
+    Measure(picture, 32, s, true);
     CHECK(s[0] == 32 && s[1] == 32);                     // a 32x32 button tagged 32x24
-    g_picture_width = 128;
-    g_picture_height = 64;
-    Measure(48, s, true);
+    SetPicture(128, 64);
+    Measure(picture, 48, s, true);
+    CHECK(s[0] == 48 && s[1] == 24);
+    picture[0] = reinterpret_cast<void*>(GameAddr(0x6dd7bc));  // the base class
+    Measure(picture, 48, s, true);
     CHECK(s[0] == 48 && s[1] == 24);
 
     if (g_failed) {
