@@ -388,12 +388,12 @@ int wmain(int argc, wchar_t** argv) {
     // Confirming it opens the settings page.
     const int applied = g_applied;
     Press(kAccept);
-    CHECK(At<int>(g_menu.data(), 0x4c) == 3 && g_applied == applied && SelectedRow() == 0 && Entries() == 9);
-    CHECK(RowName(0) == L"Window Mode (restart)" && RowName(7) == L"Custom Keys" && RowName(8) == L"Mods (restart)");
+    CHECK(At<int>(g_menu.data(), 0x4c) == 3 && g_applied == applied && SelectedRow() == 0 && Entries() == 10);
+    CHECK(RowName(0) == L"Window Mode (restart)" && RowName(8) == L"Custom Keys" && RowName(4) == L"Shadow Resolution");
     CHECK(Value(0) == L"Borderless" && Value(1) == L"Desktop" && Value(2) == L"4x" && Value(3) == L"16x");
-    CHECK(Value(5) == L"60" && Value(7) == L"Custom" && Value(8) == L"On");  // G=H is in the file
+    CHECK(Value(4) == L"4096" && Value(6) == L"60" && Value(8) == L"Custom");  // G=H is in the file
     for (int i = 0; i < 9; ++i) CHECK(!SliderShown(i) && TextShown(i));
-    CHECK(g_played_up == 0 && g_played_down == 0 && Highlight() == 0);
+    CHECK(g_played_up == 0 && g_played_down == 1 && Highlight() == 0);
     CHECK(Global<int>(game::kSoundMute) == 1);
     Press(kRight);
     CHECK(Value(0) == L"Windowed");
@@ -401,16 +401,21 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(Value(0) == L"Fullscreen");
     Press(kUp);
     CHECK(SelectedRow() == 0);
-    Press(kDown, 5);
+    Press(kDown, 4);
+    Press(kRight);
+    CHECK(Value(4) == L"Original");
     Press(kLeft);
-    CHECK(Value(5) == L"30" && Highlight() == 5);
+    CHECK(Value(4) == L"4096");
+    Press(kDown, 2);
+    Press(kLeft);
+    CHECK(Value(6) == L"30" && Highlight() == 6);
     Press(kInfo);
-    CHECK(g_help_name == L"Frame Rate Limit" && SelectedRow() == 5);
+    CHECK(g_help_name == L"Frame Rate Limit" && SelectedRow() == 6);
     At<int>(g_menu.data(), 0x4c) = 3;
     Press(kRestore);
-    CHECK(Value(5) == L"60" && Value(0) == L"Borderless" && Value(7) == L"Custom" && At<int>(g_menu.data(), 0x4c) == 3);
+    CHECK(Value(6) == L"60" && Value(0) == L"Borderless" && Value(8) == L"Custom" && At<int>(g_menu.data(), 0x4c) == 3);
     Press(kRight);
-    CHECK(Value(5) == L"120");
+    CHECK(Value(6) == L"120");
 
     // Going back returns to OPTIONS, not out of it, and keeps the change.
     Press(kBack);
@@ -429,9 +434,9 @@ int wmain(int argc, wchar_t** argv) {
 
     // The key page is one scrolling list, opened from the settings page.
     Press(kAccept);
-    Press(kDown, 7);
+    Press(kDown, 8);
     Press(kRight);
-    CHECK(Entries() == 9);
+    CHECK(Entries() == 10);
     Press(kAccept);
     CHECK(Entries() == 27 && SelectedRow() == 0 && RowName(0) == L"Move Forward" && RowName(26) == L"Quick Skill 5");
     CHECK(Value(0) == L"W" && Value(5) == L"SPACE" && Value(6) == L"MOUSE1");
@@ -472,7 +477,7 @@ int wmain(int argc, wchar_t** argv) {
     Frame({});
     CHECK(Value(0) == L"J");
     Press(kBack);
-    CHECK(Entries() == 9 && SelectedRow() == 7 && Value(7) == L"Custom");
+    CHECK(Entries() == 10 && SelectedRow() == 8 && Value(8) == L"Custom");
     Press(kAccept2);                                                       // any confirm on this row opens the keys
     CHECK(Entries() == 27);
     Press(kBack2);
@@ -500,19 +505,19 @@ int wmain(int argc, wchar_t** argv) {
 
     // Restoring the keys turns the remapping off.
     Press(kAccept);
-    Press(kDown, 7);
+    Press(kDown, 8);
     Press(kAccept);
     Press(kRestore);
     CHECK(Value(0) == L"W");
     Press(kBack);
-    CHECK(Value(7) == L"Default");
+    CHECK(Value(8) == L"Default");
     Press(kBack);
     CHECK(CurrentKeyMap().Empty() && Frame({kW})[kW] == 0x80 && contents().find("G=H") == std::string::npos);
     Frame({});
 
     // Closing the menu any other way puts the game's page back.
     Press(kAccept);
-    Press(kDown, 7);
+    Press(kDown, 8);
     Press(kAccept);
     Press(kDown, 12);
     reinterpret_cast<void(__fastcall*)(void*, void*, int)>(MenuVtable()[6])(g_menu.data(), nullptr, 0);

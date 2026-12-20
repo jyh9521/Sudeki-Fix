@@ -14,6 +14,7 @@
 #include "game.hpp"
 #include "padicons.hpp"
 #include "quit.hpp"
+#include "shadows.hpp"
 
 namespace sfx {
 namespace {
@@ -200,6 +201,7 @@ HRESULT STDMETHODCALLTYPE My_Present(IDirect3DDevice9* dev, const RECT* src, con
     RunFrameCallbacks(dev);
     UpdatePadIcons(dev);
     UpdateQuit();
+    UpdateShadows(dev);
     LimitFrame();
     return o_Present(dev, src, dst, wnd, dirty);
 }

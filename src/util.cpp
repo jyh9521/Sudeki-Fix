@@ -84,6 +84,7 @@ Config ReadConfig(const std::wstring& ini) {
     c.fps_limit = ReadInt(ini, L"Display", L"FPSLimit", d.fps_limit);
     c.anti_aliasing = ReadInt(ini, L"Graphics", L"AntiAliasing", d.anti_aliasing);
     c.anisotropy = ReadInt(ini, L"Graphics", L"Anisotropy", d.anisotropy);
+    c.shadow_size = ReadInt(ini, L"Graphics", L"ShadowResolution", d.shadow_size);
     c.relax_audio_cap = ReadInt(ini, L"Audio", L"RelaxAudioCap", d.relax_audio_cap);
     c.mods = ReadInt(ini, L"Mods", L"Enable", d.mods);
     c.log = ReadInt(ini, L"Debug", L"Log", d.log);
@@ -109,6 +110,7 @@ bool WriteConfig(const std::wstring& ini, const Config& c) {
     put_int(L"Display", L"FPSLimit", old.fps_limit, c.fps_limit);
     put_int(L"Graphics", L"AntiAliasing", old.anti_aliasing, c.anti_aliasing);
     put_int(L"Graphics", L"Anisotropy", old.anisotropy, c.anisotropy);
+    put_int(L"Graphics", L"ShadowResolution", old.shadow_size, c.shadow_size);
     put_int(L"Audio", L"RelaxAudioCap", old.relax_audio_cap, c.relax_audio_cap);
     put_int(L"Mods", L"Enable", old.mods, c.mods);
     return ok;
@@ -117,8 +119,8 @@ bool WriteConfig(const std::wstring& ini, const Config& c) {
 void LoadConfig() {
     const std::wstring ini = IniPath();
     g_cfg = ReadConfig(ini);
-    Log("config: mode=%d size=%dx%d vsync=%d fps=%d aa=%d aniso=%d relax_audio=%d mods=%d", g_cfg.mode,
-        g_cfg.width, g_cfg.height, g_cfg.vsync, g_cfg.fps_limit, g_cfg.anti_aliasing, g_cfg.anisotropy,
+    Log("config: mode=%d size=%dx%d vsync=%d fps=%d aa=%d aniso=%d shadows=%d relax_audio=%d mods=%d", g_cfg.mode,
+        g_cfg.width, g_cfg.height, g_cfg.vsync, g_cfg.fps_limit, g_cfg.anti_aliasing, g_cfg.anisotropy, g_cfg.shadow_size,
         g_cfg.relax_audio_cap, g_cfg.mods);
     LoadKeyMap(ini);
 }
@@ -169,6 +171,8 @@ static bool CheckFeature(const game::Signature (&signatures)[N], const char* con
 bool CheckMenuCode() { return CheckFeature(game::kMenuSignatures, "settings pages disabled"); }
 bool CheckPadCode() { return CheckFeature(game::kPadSignatures, "controller left to the game"); }
 bool CheckQuitCode() { return CheckFeature(game::kQuitSignatures, "Alt+F4 left to the game"); }
+bool CheckShadowCode() { return CheckFeature(game::kShadowSignatures, "shadows left to the game"); }
+bool CheckTextImageCode() { return CheckFeature(game::kTextImageSignatures, "pictures in text left to the game"); }
 
 static void WritePointer(void** slot, void* value) {
     DWORD old;

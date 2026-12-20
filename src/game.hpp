@@ -51,6 +51,17 @@ constexpr uintptr_t kQuitScreen = 0x808d68;        // its only instance
 constexpr uintptr_t kQuitScreenShow = 0x41dbe0;    // cdecl(bool), exported as CPCQuitScreenShow
 constexpr uintptr_t kQuitScreenAllowed = 0x41d8b0; // cdecl, returns bool
 
+// Shadow maps (see docs/TECHNICAL.md).
+constexpr uintptr_t kShadowPool = 0x7add64;          // the 1024 map, followed by the 512 ones
+constexpr uintptr_t kShadowPoolCount = 0x7add80;     // number of 512 maps
+constexpr uintptr_t kShadowPoolUsers = 0x7addd0;     // lights using the pool, 0: not created
+constexpr uintptr_t kShadowMapConstruct = 0x62cda0;
+constexpr uintptr_t kShadowMapDestroy = 0x62ceb0;
+
+// Pictures in text.
+constexpr uintptr_t kTextureVtable = 0x6dd7bc;       // entry 1 returns the size
+constexpr uintptr_t kTextImageSizeReturn = 0x522b71; // after the call that draws <img>
+
 // Window class the renderer creates (0x68d970).
 constexpr const char* kRenderWindowClass = "Render Window";
 
@@ -91,6 +102,22 @@ constexpr Signature kQuitSignatures[] = {
     {0x41d8b0, {0xa1, 0x8c, 0x2f, 0x7c, 0x00, 0x85, 0xc0}, 7, 1},
     {0x41d700, {0x53, 0x8b, 0x5c, 0x24, 0x08, 0x57, 0x8b, 0x3d}, 8, 0},
     {0x41d780, {0x8b, 0x46, 0x10, 0xb9, 0x01, 0x00, 0x00, 0x00}, 8, 0},  // confirm: switch on the state
+};
+// Only the shadow size needs these.
+constexpr Signature kShadowSignatures[] = {
+    {0x62cda0, {0x33, 0xc0, 0x53, 0x55, 0x8b, 0x6c, 0x24, 0x0c}, 8, 0},
+    {0x62ceb0, {0x8b, 0x4e, 0x04, 0x85, 0xc9, 0x74, 0x08, 0x8b}, 8, 0},
+    {0x6124cc, {0x68, 0x00, 0x04, 0x00, 0x00, 0xbf, 0x00, 0x04}, 8, 0},  // the 1024 map
+    {0x612518, {0xbd, 0x00, 0x02, 0x00, 0x00}, 5, 0},                    // the 512 maps
+    {0x6124dd, {0xa3, 0x64, 0xdd, 0x7a, 0x00}, 5, 1},
+};
+
+// Only the pictures in text need these.
+constexpr Signature kTextImageSignatures[] = {
+    {0x522b68, {0x8d, 0x44, 0x24, 0x5c, 0x50, 0x8b, 0xce, 0xff}, 8, 0},
+    {0x522b6f, {0xff, 0xd2, 0xd9, 0x44, 0x24, 0x10}, 6, 0},
+    {0x522bbe, {0xd9, 0x47, 0x30}, 3, 0},                                // edi is the <img> node
+    {0x5d6780, {0x53, 0x56, 0x57, 0x8b, 0xf9, 0x8b, 0x77, 0x04}, 8, 0},  // the size function
 };
 
 }  // namespace sfx::game

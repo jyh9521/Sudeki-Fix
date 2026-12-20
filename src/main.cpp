@@ -54,6 +54,7 @@ void Start(HMODULE self) {
     sfx::InstallDisplay();
     if (sfx::g_cfg.mods) sfx::InstallVfs();
     sfx::InstallPad(GetModuleHandleW(nullptr));
+    sfx::InstallTextImages();
     sfx::InstallMenu();
     sfx::InstallQuit(GetModuleHandleW(nullptr));
 }

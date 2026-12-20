@@ -9,7 +9,7 @@ $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.e
 $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (-not $vs) { throw "MSVC x86 build tools not found" }
 $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars32.bat'
-$src = "$root\src\main.cpp $root\src\util.cpp $root\src\display.cpp $root\src\mods.cpp $root\src\input.cpp $root\src\menu.cpp $root\src\padicons.cpp $root\src\quit.cpp"
+$src = "$root\src\main.cpp $root\src\util.cpp $root\src\display.cpp $root\src\mods.cpp $root\src\input.cpp $root\src\menu.cpp $root\src\padicons.cpp $root\src\quit.cpp $root\src\shadows.cpp $root\src\textimages.cpp"
 $build = @"
 @echo off
 call "$vcvars" >nul
@@ -25,6 +25,8 @@ if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro /DUNICODE /D_UNICODE "$root\tests\pad_test.cpp" "$root\src\padicons.cpp" "$root\src\util.cpp" /Fo"$output\test\\" /link /OUT:"$output\pad_test.exe" /INCREMENTAL:NO /Brepro user32.lib
 if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro /DUNICODE /D_UNICODE "$root\tests\quit_test.cpp" "$root\src\quit.cpp" "$root\src\util.cpp" /Fo"$output\test\\" /link /OUT:"$output\quit_test.exe" /INCREMENTAL:NO /Brepro user32.lib
+if errorlevel 1 exit /b 1
+cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro /DUNICODE /D_UNICODE "$root\tests\render_test.cpp" "$root\src\shadows.cpp" "$root\src\textimages.cpp" "$root\src\util.cpp" /Fo"$output\test\\" /link /OUT:"$output\render_test.exe" /INCREMENTAL:NO /Brepro user32.lib
 exit /b %errorlevel%
 "@
 [IO.File]::WriteAllText((Join-Path $output 'compile.cmd'), $build, [Text.Encoding]::ASCII)

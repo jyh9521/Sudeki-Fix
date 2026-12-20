@@ -229,6 +229,37 @@ HRESULT STDMETHODCALLTYPE My_SetTexture(IDirect3DDevice9* dev, DWORD stage, IDir
     return o_SetTexture(dev, stage, texture);
 }
 
+// The bar at the bottom of the quit screen has the Enter and Esc keys painted
+// into it, and controller.baf has no version of it. Make one: take the keys
+// out and put the A and B pictures in their place.
+bool MakeQuitBar(const Archive& keyboard, const std::vector<PadArt>& arts, PadArt* bar) {
+    bar->hash = NameHash("SUI_PAUSE_INFOBAR.SQX");
+    if (!Decode(keyboard.Read(bar->hash), bar) || bar->format != D3DFMT_A8R8G8B8 || bar->width != 512 || bar->height != 64) return false;
+    auto pixel = [](std::vector<BYTE>& pixels, UINT width, int x, int y) { return &pixels[(static_cast<size_t>(y) * width + x) * 4]; };
+    for (int y = 26; y < 58; ++y) {
+        // Enter covers the round left end of the slot; the right end mirrors it.
+        for (int x = 11; x < 40; ++x) memcpy(pixel(bar->pixels, 512, x, y), pixel(bar->pixels, 512, 510 - x, y), 4);
+        for (int x = 420; x < 450; ++x) memcpy(pixel(bar->pixels, 512, x, y), pixel(bar->pixels, 512, 460, y), 4);
+    }
+    const struct { const char* name; int x; } buttons[] = {{"SUI_BUTTON_A.SQX", 8}, {"SUI_BUTTON_B.SQX", 418}};
+    for (const auto& b : buttons) {
+        const uint32_t hash = NameHash(b.name);
+        auto icon = std::find_if(arts.begin(), arts.end(), [&](const PadArt& a) { return a.hash == hash; });
+        if (icon == arts.end() || icon->format != D3DFMT_A8R8G8B8 || icon->width != 32 || icon->height != 32) return false;
+        for (int y = 0; y < 32; ++y) {
+            for (int x = 0; x < 32; ++x) {
+                const BYTE* over = &icon->pixels[(y * 32 + x) * 4];
+                BYTE* under = pixel(bar->pixels, 512, b.x + x, 25 + y);
+                const int a = over[3], rest = under[3] * (255 - a) / 255, total = a + rest;
+                if (!a) continue;
+                for (int c = 0; c < 3; ++c) under[c] = static_cast<BYTE>((over[c] * a + under[c] * rest) / total);
+                under[3] = static_cast<BYTE>(total);
+            }
+        }
+    }
+    return true;
+}
+
 }  // namespace
 
 std::vector<PadArt> LoadPadArt(const std::wstring& game_dir) {
@@ -241,7 +272,10 @@ std::vector<PadArt> LoadPadArt(const std::wstring& game_dir) {
         art.hash = entry.first;
         if (Decode(data, &art)) arts.push_back(std::move(art));
     }
-    return arts;  // sorted by hash, like the map
+    PadArt bar;
+    if (MakeQuitBar(keyboard, arts, &bar)) arts.push_back(std::move(bar));
+    std::sort(arts.begin(), arts.end(), [](const PadArt& a, const PadArt& b) { return a.hash < b.hash; });
+    return arts;
 }
 
 void InstallPad(HMODULE game) {

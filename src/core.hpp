@@ -23,6 +23,7 @@ struct Config {
     // [Graphics]
     int anti_aliasing = 4; // MSAA samples, 0/2/4/8; the game checks support
     int anisotropy = 16;   // 0: leave the game's filtering alone
+    int shadow_size = 4096; // shadow map size, 0: the game's 512 and 1024
     // [Audio]
     int relax_audio_cap = 1;
     // [Mods]
@@ -53,6 +54,8 @@ bool CheckGameVersion();
 bool CheckMenuCode();
 bool CheckPadCode();
 bool CheckQuitCode();
+bool CheckShadowCode();
+bool CheckTextImageCode();
 void InstallDisplay();
 void InstallVfs();
 void LoadModPlugins();
@@ -62,6 +65,7 @@ void OnRenderWindow();
 void LoadKeyMap(const std::wstring& ini);
 void HookDirectInput(void* direct_input);
 void InstallMenu();
+void InstallTextImages();
 std::wstring MenuTextFor(const std::wstring& id);  // translated text, see menu_text.hpp
 std::vector<std::wstring> ModDirs();         // enabled mods, lowest priority first
 

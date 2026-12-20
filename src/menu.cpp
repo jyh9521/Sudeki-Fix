@@ -166,7 +166,7 @@ struct Setting {
     void (*change)(Config&, int dir);
 };
 
-constexpr int kKeysRow = 7;
+constexpr int kKeysRow = 8;
 const Setting kSettings[] = {
     {L"WindowMode",
      [](const Config& c) { return Text(c.mode == 0 ? L"Value.Fullscreen" : c.mode == 2 ? L"Value.Windowed" : L"Value.Borderless"); },
@@ -185,6 +185,8 @@ const Setting kSettings[] = {
      [](Config& c, int d) { c.anti_aliasing = Step({0, 2, 4, 8}, c.anti_aliasing, d); }},
     {L"Anisotropy", [](const Config& c) { return Times(c.anisotropy); },
      [](Config& c, int d) { c.anisotropy = Step({0, 2, 4, 8, 16}, c.anisotropy, d); }},
+    {L"Shadows", [](const Config& c) { return c.shadow_size > 0 ? std::to_wstring(c.shadow_size) : Text(L"Value.Original"); },
+     [](Config& c, int d) { c.shadow_size = Step({0, 1024, 2048, 4096}, c.shadow_size, d); }},
     {L"VSync", [](const Config& c) { return OnOff(c.vsync); }, [](Config& c, int) { c.vsync = !c.vsync; }},
     {L"FPSLimit", [](const Config& c) { return c.fps_limit > 0 ? std::to_wstring(c.fps_limit) : Text(L"Value.Off"); },
      [](Config& c, int d) { c.fps_limit = Step({0, 30, 60, 120, 144}, c.fps_limit, d); }},
@@ -342,6 +344,7 @@ void Save() {
     // These can change while the game runs; the rest is read at the start.
     g_cfg.fps_limit = g_edit.fps_limit;
     g_cfg.anisotropy = g_edit.anisotropy;
+    g_cfg.shadow_size = g_edit.shadow_size;
     UseKeyMap(g_keys);
 }
 

@@ -14,6 +14,8 @@
 | 语音速度修复 | 相当于加了 `-relax_audio_cap` 启动参数 |
 | 游戏内设置 | 在游戏自带的 OPTIONS 菜单里直接改上面的选项和按键，见下文 |
 | 按键映射 | 在 OPTIONS 菜单里改，或在 `SudekiFix.ini` 的 `[KeyMap]` 里写 `实际按键=游戏按键`，可以互换、禁用按键，鼠标键和键盘键也能互相映射 |
+| 阴影分辨率 | 原版的阴影贴图是 512 和 1024，默认提高到 4096，阴影边缘更细；可在设置页改回原版 |
+| 文本里的图标 | 对白、教程里的按键图标按文本指定的宽度绘制；原版按图片原尺寸画，扳机、十字键、Back 会大一倍 |
 | 手柄 | 启动游戏后再连接手柄也能用；界面上的按键图标跟随最后使用的设备，用手柄时显示手柄图标，用键盘操作时显示键盘图标；截图、切换窗口的快捷键和鼠标点击不会切换图标 |
 | Alt+F4 | 弹出游戏自己的“退出到 Windows？”确认；菜单、过场和读取画面里游戏没有这个画面，改用 Windows 对话框询问 |
 | 模组加载 | `SudekiFix\mods\<名称>\` 中的文件按原路径替换游戏文件；模组可以附带插件 DLL |
@@ -42,7 +44,7 @@ SudekiFix\mods\
 - 按键页：选中一项后按 Enter，再按想用的新键；Esc 保留原来的键。新键原来的功能会换到旧键上。
 - 改动在返回时自动写进 `SudekiFix.ini`。F3 看说明，F4 把当前这一页恢复默认。
 - 没有单独的按键开关：改过任何按键就启用自定义按键，恢复默认就是关闭。
-- 各向异性过滤、帧率上限和按键返回后立即生效；标有 (restart) 的项目下次启动游戏时生效。
+- 各向异性过滤、阴影分辨率、帧率上限和按键返回后立即生效；标有 (restart) 的项目下次启动游戏时生效。
 - 方向键、Enter、Esc、F3、F4 和 Windows 键用来操作菜单，不能选作新键。要改它们，请编辑 `SudekiFix.ini` 的 `[KeyMap]`。
 
 模组可以翻译这些页面：在模组文件夹放 `sudekifix_lang.ini`（UTF-16 LE，带 BOM），在 `[Menu]` 下写 `编号=译文`，编号见 [src/menu_text.hpp](src/menu_text.hpp)。
@@ -64,6 +66,7 @@ build\keymap_test.exe                                        # 离线检查按�
 build\menu_test.exe "<游戏目录>\SUDEKI.exe"                   # 离线检查游戏内设置页，不启动游戏
 build\pad_test.exe "<游戏目录>\SUDEKI.exe"                    # 离线检查手柄与按键图标
 build\quit_test.exe "<游戏目录>\SUDEKI.exe"                   # 离线检查 Alt+F4
+build\render_test.exe "<游戏目录>\SUDEKI.exe"                 # 离线检查阴影与文本里的图片
 powershell -ExecutionPolicy Bypass -File tools/package.ps1   # dist\SudekiFix-<版本>.zip
 ```
 

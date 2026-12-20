@@ -108,13 +108,14 @@ int wmain(int argc, wchar_t** argv) {
     g_game_dir.resize(g_game_dir.find_last_of(L"\\/") + 1);
 
     const std::vector<PadArt> art = LoadPadArt(g_game_dir);
-    CHECK(art.size() == 22);
-    const PadArt *button = nullptr, *shoulder = nullptr;
+    CHECK(art.size() == 23);
+    const PadArt *button = nullptr, *shoulder = nullptr, *bar = nullptr;
     const uint32_t kButtonB = 0x15b87758, kShoulder = 0x91f9a418;
     for (const PadArt& a : art) {
         CHECK(a.width >= 32 && a.height >= 32 && !a.pixels.empty());
         if (a.hash == kButtonB) button = &a;
         if (a.hash == kShoulder) shoulder = &a;
+        if (a.hash == 0x21d152eb) bar = &a;
     }
     CHECK(button && button->format == D3DFMT_A8R8G8B8 && button->pixels.size() == 32 * 32 * 4);
     CHECK(shoulder && shoulder->format == D3DFMT_DXT5 && shoulder->pixels.size() == 32 * 32);
@@ -127,6 +128,21 @@ int wmain(int argc, wchar_t** argv) {
         red += button->pixels[i + 2];
     }
     CHECK(red > blue * 5 / 4);
+    // The quit screen's bar is made from the keyboard one: B at the right.
+    CHECK(bar && bar->width == 512 && bar->height == 64 && bar->pixels.size() == 512 * 64 * 4);
+    if (!bar) return 1;
+    for (int y = 10; y < 22; ++y) {
+        for (int x = 10; x < 22; ++x) {
+            if (button->pixels[(y * 32 + x) * 4 + 3] == 255) CHECK(!memcmp(&bar->pixels[((25 + y) * 512 + 418 + x) * 4], &button->pixels[(y * 32 + x) * 4], 4));
+        }
+    }
+    if (argc > 2) {  // raw BGRA, to look at
+        FILE* f = nullptr;
+        if (!_wfopen_s(&f, argv[2], L"wb")) {
+            fwrite(bar->pixels.data(), 1, bar->pixels.size(), f);
+            fclose(f);
+        }
+    }
 
     void* fakes[3] = {reinterpret_cast<void*>(&FakeGetCapabilities), reinterpret_cast<void*>(&FakeGetState), reinterpret_cast<void*>(&FakeSetState)};
     Poke(Import(0x69a264), fakes, sizeof(fakes));
