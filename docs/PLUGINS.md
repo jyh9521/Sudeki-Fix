@@ -10,10 +10,12 @@ extern "C" __declspec(dllexport) BOOL __cdecl SudekiFixModInit(const SudekiFixAp
 
 ## 版本与兼容
 
-| 版本 | SudekiFix | 内容 |
+| 修订（`SUDEKIFIX_API_REVISION`） | SudekiFix | 内容 |
 |---|---|---|
 | 1 | 0.1.0 起 | 日志、读 `[Settings]`、帧回调、替换导入表 |
 | 2 | 0.10.0 起 | 游戏基址与 RVA、特征扫描、安全写内存、按键回调、屏幕文字、设置页选项、写 `[Settings]` |
+
+`api_version` 是二进制接口版本，一直是 1，只有接口不再兼容时才会改；插件可以照旧检查 `api->api_version == SUDEKIFIX_API_VERSION`。（0.10.0 曾把它改成 2，检查它等于 1 的已发布插件——包括汉化的 zhcn.dll——因此拒绝加载，0.10.1 已改回。）新增功能只递增修订号。
 
 字段只在结构体末尾追加。用第 2 版字段前用 `SUDEKIFIX_HAS(api, 字段)` 检查：旧版 SudekiFix 传来的结构体更短，`struct_size` 不够时宏返回假。按第 1 版编译的插件在新版里照常工作。
 

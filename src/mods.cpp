@@ -594,7 +594,8 @@ void LoadModPlugins() {
         api.set_int = &ApiSetInt;
         const size_t options = PluginOptions().size(), frames = g_frame_callbacks.size(), keys = g_key_callbacks.size();
         BOOL ok = init(&api);
-        Log("mod %s: plugin %s (API %d)", Narrow(m.name).c_str(), ok ? "initialised" : "declined", SUDEKIFIX_API_VERSION);
+        Log("mod %s: plugin %s (API %d, revision %d)", Narrow(m.name).c_str(), ok ? "initialised" : "declined", SUDEKIFIX_API_VERSION,
+            SUDEKIFIX_API_REVISION);
         if (!ok) {  // nothing may point into the unloaded DLL
             PluginOptions().resize(options);
             g_frame_callbacks.resize(frames);

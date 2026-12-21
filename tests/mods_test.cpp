@@ -111,6 +111,15 @@ int main(int argc, char**) {
     Put(mods + L"B\\SOLData.baf\\sub\\ignored.bin", "x");
     // C: a whole file as before
     Put(mods + L"C\\data\\loose.txt", "loose from C");
+    // D: a plugin built the way released plugins are (zhcn.dll): it needs api_version 1
+    Put(mods + L"D\\mod.ini", "[Mod]\r\nPlugin=v1_plugin.dll\r\n[Settings]\r\nValue=7\r\n");
+    {
+        wchar_t self[MAX_PATH];
+        GetModuleFileNameW(nullptr, self, MAX_PATH);
+        std::wstring dll = self;
+        dll = dll.substr(0, dll.rfind(L'\\') + 1) + L"v1_plugin.dll";
+        CHECK(CopyFileW(dll.c_str(), (mods + L"D\\v1_plugin.dll").c_str(), FALSE));
+    }
 
     InstallVfs();
     CHECK(GameRead(g_game_dir + L"data\\loose.txt") == Bytes("loose from C"));
@@ -133,7 +142,9 @@ int main(int argc, char**) {
     WIN32_FILE_ATTRIBUTE_DATA attr{};
     CHECK(GetFileAttributesExA(Narrow(g_game_dir + L"Fonts.baf").c_str(), GetFileExInfoStandard, &attr) && attr.nFileSizeLow == fonts.size());
 
+    LoadModPlugins();
     const std::string log = ReadLog();
+    CHECK(log.find("v1 plugin: started, setting 7") != std::string::npos && log.find("mod D: plugin initialised") != std::string::npos);
     CHECK(log.find("WARNING: entry") != std::string::npos && log.find("(A\\Text.dat, B\\TEXT.DAT); using B") != std::string::npos);
     CHECK(log.find("sub ignored") != std::string::npos || log.find("ignored; entries are files") != std::string::npos);
     CHECK(log.find("cached copy built") != std::string::npos);

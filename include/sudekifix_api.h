@@ -14,6 +14,13 @@
 // before using a version 2 field; older SudekiFix versions pass a shorter
 // structure. Plugins built for version 1 keep working.
 //
+// api_version 只在接口不再兼容时才会变，现在一直是 1；已发布的插件会检查
+// api_version == 1，所以新增功能不改它，而是递增 SUDEKIFIX_API_REVISION，
+// 并靠 struct_size 判断。
+// api_version only changes when the interface stops being compatible, and is
+// 1. Released plugins check api_version == 1, so additions do not change it:
+// they raise SUDEKIFIX_API_REVISION and are detected through struct_size.
+//
 //   if (SUDEKIFIX_HAS(api, find_pattern)) { ... }
 #pragma once
 #include <stddef.h>
@@ -23,7 +30,10 @@
 extern "C" {
 #endif
 
-#define SUDEKIFIX_API_VERSION 2
+// 二进制接口版本，保持为 1 / Binary interface version; stays 1.
+#define SUDEKIFIX_API_VERSION 1
+// 功能修订号：1 = 0.1.0 起，2 = 0.10.0 起 / Feature revision: 1 since 0.1.0, 2 since 0.10.0.
+#define SUDEKIFIX_API_REVISION 2
 
 // 结构体里是否有这个字段 / Whether the structure has this field.
 #define SUDEKIFIX_HAS(api, field) \
@@ -74,7 +84,7 @@ typedef struct SudekiFixOption {
 
 typedef struct SudekiFixApi {
     // ------------------------------------------------------------ 第 1 版 / version 1
-    unsigned int api_version;   // SUDEKIFIX_API_VERSION
+    unsigned int api_version;   // SUDEKIFIX_API_VERSION（恒为 1 / always 1）
     unsigned int struct_size;   // sizeof(SudekiFixApi)
     const wchar_t* game_dir;    // 游戏目录，带结尾反斜杠 / game folder, with trailing backslash
     const wchar_t* mod_dir;     // 本模组目录，带结尾反斜杠 / this mod's folder, with trailing backslash
