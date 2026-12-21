@@ -51,6 +51,8 @@ constexpr MenuText kMenuText[] = {
     {L"SkipIntro.Info", L"Goes straight to the title, without the logo and the opening movie."},
     {L"Mods", L"Mods (restart)"},
     {L"Mods.Info", L"Loads the folders in SudekiFix\\mods. Takes effect the next time the game starts."},
+    {L"ModOptions", L"Mod Options"},
+    {L"ModOptions.Info", L"Settings added by the plugins of mods. Changes are saved in the mod.ini of each mod."},
     // key page
     {L"Key.Info", L"Press Enter, then the new key. Esc keeps the old one. F4 restores all keys."},
     {L"Key.Forward", L"Move Forward"},

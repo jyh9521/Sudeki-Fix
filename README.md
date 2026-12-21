@@ -24,7 +24,8 @@
 | 手柄 | 启动游戏后再连接手柄也能用；界面上的按键图标跟随最后使用的设备，用手柄时显示手柄图标，用键盘操作时显示键盘图标；截图、切换窗口的快捷键和鼠标点击不会切换图标 |
 | Alt+F4 | 弹出游戏自己的“退出到 Windows？”确认；菜单、过场和读取画面里游戏没有这个画面，改用 Windows 对话框询问 |
 | 手柄按键映射 | 在设置页的 Custom Controller Buttons 里改，或在 `SudekiFix.ini` 的 `[PadMap]` 里写；扳机、十字键、摇杆按下都能改，菜单里的按键不变 |
-| 模组加载 | `SudekiFix\mods\<名称>\` 中的文件按原路径替换游戏文件；模组可以附带插件 DLL |
+| 模组加载 | `SudekiFix\mods\<名称>\` 中的文件按原路径替换游戏文件；也可以只放封包里的单个条目（`SOLData.baf\items.items`），多个模组改同一个封包互不覆盖；模组可以附带插件 DLL |
+| 模组工具 | [tools/sudeki-modtool](tools/sudeki-modtool/)：封包解包打包、贴图与 PNG 互转、文字表和数值数据（物品、怪物、角色）导出导入 JSON，见 [模组制作说明](docs/MODDING.md) |
 
 ## 安装
 
@@ -57,7 +58,11 @@ SudekiFix\mods\
 
 ## 模组
 
-每个子文件夹是一个模组，里面的文件按游戏目录的结构摆放。例如 `mods\zh-CN\Fonts.baf` 会代替游戏的 `Fonts.baf`。`mod.ini` 可以设置启用、优先级和插件，见 `SudekiFix\mods\README.txt`。插件接口在 [include/sudekifix_api.h](include/sudekifix_api.h)。
+每个子文件夹是一个模组，里面的文件按游戏目录的结构摆放。例如 `mods\zh-CN\Fonts.baf` 会代替游戏的 `Fonts.baf`。以封包命名的文件夹放单个条目：`mods\MyMod\SOLData.baf\MON_Grotesque.sol` 只替换这一个条目，SudekiFix 把各模组的条目按优先级合进 `SudekiFix\cache\` 里的封包副本。`mod.ini` 可以设置启用、优先级和插件，见 `SudekiFix\mods\README.txt`。
+
+- [模组制作说明](docs/MODDING.md)：条目覆盖、`sudeki-modtool` 用法和例子
+- [资源格式](docs/FORMATS.md)：封包里各类条目、物品 / 怪物 / 角色数值所在
+- [插件接口](docs/PLUGINS.md)：[include/sudekifix_api.h](include/sudekifix_api.h)，第 2 版加了特征扫描、写内存、按键回调、屏幕文字和设置页选项，示例在 [examples/clock_plugin](examples/clock_plugin/)
 
 简体中文汉化就是这样一个模组：[Sudeki-CN](https://github.com/jyh9521/Sudeki-CN)。
 
@@ -83,6 +88,9 @@ build\render_test.exe "<游戏目录>\SUDEKI.exe"                 # 离线检查
 build\mainloop_test.exe "<游戏目录>\SUDEKI.exe"               # 离线检查主循环
 build\camera_test.exe "<游戏目录>\SUDEKI.exe"                 # 离线检查视野、镜头距离和高帧率修复
 build\subtitles_test.exe "<游戏目录>\SUDEKI.exe"              # 离线检查字幕
+build\baf_test.exe "<游戏目录>"                               # 离线检查封包读写：原版封包重建逐字节一致
+build\mods_test.exe                                          # 离线检查模组加载、条目覆盖和缓存
+python tools\sudeki-modtool\tests\test_modtool.py "<游戏目录>" # 离线检查模组工具
 powershell -ExecutionPolicy Bypass -File tools/package.ps1   # dist\SudekiFix-<版本>.zip
 ```
 

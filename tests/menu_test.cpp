@@ -18,6 +18,7 @@
 #include "../src/input.hpp"
 
 // Parts of the DLL the test does not link.
+#include "../src/modapi.hpp"
 #include "../src/padicons.hpp"
 
 namespace sfx {
@@ -599,6 +600,67 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(NativePageIntact() && FirstRow() == 0);
     Press(kAccept);                                                        // the game's own rows: save and leave
     CHECK(At<int>(g_menu.data(), 0x4c) == 10);
+
+    // Options added by a plugin get a page of their own.
+    {
+        const std::wstring mod_ini = g_fix_dir + L"mod_test.ini";
+        WritePrivateProfileStringW(L"Settings", L"Size", L"2", mod_ini.c_str());
+        static int changed_value = -1, changed_calls = 0;
+        PluginOption show;
+        show.ini = mod_ini;
+        show.key = L"Show";
+        show.name = L"Clock";
+        show.info = L"Shows a clock.";
+        show.default_value = 1;
+        show.labels = {L"Off", L"On"};
+        show.changed = [](int v, void*) { changed_value = v, ++changed_calls; };
+        PluginOption size = show;
+        size.key = L"Size";
+        size.name = L"Clock Size";
+        size.min = 1;
+        size.max = 9;
+        size.step = 2;
+        size.labels.clear();
+        size.changed = nullptr;
+        PluginOptions() = {show, size};
+        Reopen();
+        At<int>(g_menu.data(), 0x4c) = 3;
+        Press(kDown, 9);
+        Press(kAccept);
+        CHECK(Entries() == 19 && RowName(18) == L"Mod Options");
+        Press(kDown, 18);
+        CHECK(SelectedRow() == 18 && Value(8) == L"Open");
+        Press(kRight);
+        CHECK(Entries() == 19);
+        Press(kAccept);
+        CHECK(Entries() == 2 && RowName(0) == L"Clock" && RowName(1) == L"Clock Size" && Value(0) == L"On" && Value(1) == L"1");
+        Press(kInfo);
+        CHECK(g_help_name == L"Clock" && g_help_info == L"Shows a clock.");
+        At<int>(g_menu.data(), 0x4c) = 3;
+        Press(kRight);
+        CHECK(Value(0) == L"Off");
+        Press(kDown);
+        Press(kRight, 2);
+        CHECK(Value(1) == L"5");
+        Press(kLeft, 3);
+        CHECK(Value(1) == L"9");                                           // wraps around
+        Press(kBack);
+        CHECK(Entries() == 19 && SelectedRow() == 18);
+        Press(kBack);
+        CHECK(SelectedRow() == 9 && NativePageIntact());
+        CHECK(GetPrivateProfileIntW(L"Settings", L"Show", -1, mod_ini.c_str()) == 0 && GetPrivateProfileIntW(L"Settings", L"Size", -1, mod_ini.c_str()) == 9);
+        CHECK(changed_calls == 1 && changed_value == 0);
+        Press(kAccept);
+        Press(kDown, 18);
+        Press(kAccept);
+        Press(kRestore);
+        CHECK(Value(0) == L"On" && Value(1) == L"1");
+        Press(kBack);
+        Press(kBack);
+        CHECK(GetPrivateProfileIntW(L"Settings", L"Show", -1, mod_ini.c_str()) == 1 && changed_calls == 2 && changed_value == 1);
+        PluginOptions().clear();
+        DeleteFileW(mod_ini.c_str());
+    }
 
     if (g_failed) {
         printf("%d of %d checks failed\n", g_failed, g_checks);

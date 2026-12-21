@@ -30,6 +30,31 @@
 
 游戏静态链接的 CRT 通过 `CreateFileA` 打开所有文件（包括 `.baf` 封包和 `sound\Speech\*.sf`）。补丁在启动时索引 `SudekiFix\mods\*\` 下的文件，按优先级合并；只读打开游戏目录内的文件时，如果模组里有同路径文件就改为打开模组文件。`GetFileAttributesExA` 同样重定向。
 
+### 游戏的挂载顺序（散文件目录与封包谁优先）
+
+0x42af30 在启动时挂载资源来源：先按 0x74564c 的表依次挂载 `fonts\`、`data\fonts\`、`data\`、`gfx\`、`data\gfx\`、`SOLData.baf`、`Fonts.baf`（`0x5ba6b0`，目录和封包由各自的处理类认领）；参数为真（已连接手柄，见“手柄与按键图标”）时再挂载 `controller\`、`controller.baf`（0x745644）。每次挂载由 0x520860 插到列表**最前面**；查找文件的 0x5ba350 从列表头开始，取第一个找得到的来源。所以实际查找顺序是：
+
+`controller.baf` → `controller\` → `Fonts.baf` → `SOLData.baf` → `data\gfx\` → `gfx\` → `data\` → `data\fonts\` → `fonts\`
+
+结论（静态分析，2026-12-21；未在游戏内放散文件实测）：
+
+- 封包里有的条目，放进 `data\`、`gfx\` 等散文件目录**不会生效**，封包优先。散文件只对封包里没有的名字有用，例如原版本来就是散文件的 `Data\SOLWORLDM.gex`。
+- `Fonts.baf` 的条目会盖住 `SOLData.baf` 的同名条目。汉化一直把改过的 SOLData 条目放进自己的 `Fonts.baf`，就是利用这一点。
+- 连接手柄时 `controller.baf` 最先查找，它里面的同名条目（手柄图标）盖住其他封包。
+
+### 封包条目覆盖（0.10.0）
+
+模组里以封包命名的**文件夹**（`mods\<名>\SOLData.baf\Strings.1.dat`）放单个条目。文件名按游戏的名字哈希（0x43a4a0）算出条目，`#` 加 8 位十六进制直接给出哈希（`#80b93434.pdo`）。游戏第一次打开某个封包时（`CreateFileA` 钩子里，加锁，只做一次），`src/mods.cpp` 的 `BuildArchive`：
+
+1. 取游戏实际会用的封包作底本：有模组整个替换该封包就用替换后的文件，否则用原版。
+2. 读出底本的索引（`src/baf.hpp`，格式同 Sudeki-CN 的 `baf.py`），各条目取优先级最高的模组提供的文件；同一条目有多个模组提供时在日志写 `WARNING`。
+3. 复制底本到 `SudekiFix\cache\<封包名>`（游戏目录不可写时用 `%LOCALAPPDATA%\SudekiFix\cache\`），新条目数据接在原数据后面，原条目不动，再写新索引和文件尾。替换的条目只改索引指向，旧数据留在原处不再被引用。
+4. `cache\<封包名>.stamp` 记下底本和每个条目文件的路径、大小、修改时间；下次启动一致就直接用缓存。
+
+`SOLData.baf\` 的条目放进 `Fonts.baf` 的副本：按上面的挂载顺序结果相同，而不用复制 800 MB 的 `SOLData.baf`。`controller.baf` 只在连接手柄时挂载，放在 `controller.baf\` 的条目不连手柄就不生效。
+
+离线检查：`build\baf_test.exe <游戏目录>` 用原版 `Fonts.baf`、`controller.baf` 的条目重建封包，结果须与原文件逐字节一致，并检查覆盖写入；`build\mods_test.exe` 在临时目录里造假游戏目录和三个模组，经真实的 `CreateFileA` 钩子读取，检查优先级、冲突警告、哈希文件名、整文件替换兼容和缓存复用。
+
 ## 待研究
 
 - 界面比例的修正只做过离线检查，实际画面里由多块模型拼成的全屏背景可能在两侧留边，需要实测后记录。

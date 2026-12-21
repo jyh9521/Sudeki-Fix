@@ -9,7 +9,7 @@ $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.e
 $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (-not $vs) { throw "MSVC x86 build tools not found" }
 $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars32.bat'
-$src = "$root\src\main.cpp $root\src\util.cpp $root\src\display.cpp $root\src\mods.cpp $root\src\input.cpp $root\src\menu.cpp $root\src\padicons.cpp $root\src\quit.cpp $root\src\shadows.cpp $root\src\textimages.cpp $root\src\mainloop.cpp $root\src\camera.cpp $root\src\screentext.cpp $root\src\subtitles.cpp $root\src\ui.cpp"
+$src = "$root\src\main.cpp $root\src\util.cpp $root\src\display.cpp $root\src\mods.cpp $root\src\input.cpp $root\src\menu.cpp $root\src\padicons.cpp $root\src\quit.cpp $root\src\shadows.cpp $root\src\textimages.cpp $root\src\mainloop.cpp $root\src\camera.cpp $root\src\screentext.cpp $root\src\subtitles.cpp $root\src\ui.cpp $root\src\modapi.cpp"
 $build = @"
 @echo off
 call "$vcvars" >nul
@@ -20,7 +20,7 @@ cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro "$root\tests\host.cpp
 if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro "$root\tests\keymap_test.cpp" /Fo"$output\\" /link /OUT:"$output\keymap_test.exe" /INCREMENTAL:NO /Brepro
 if errorlevel 1 exit /b 1
-cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro /DUNICODE /D_UNICODE "$root\tests\menu_test.cpp" "$root\src\menu.cpp" "$root\src\util.cpp" "$root\src\input.cpp" /Fo"$output\test\\" /link /OUT:"$output\menu_test.exe" /INCREMENTAL:NO /Brepro user32.lib
+cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro /DUNICODE /D_UNICODE "$root\tests\menu_test.cpp" "$root\src\menu.cpp" "$root\src\modapi.cpp" "$root\src\util.cpp" "$root\src\input.cpp" /Fo"$output\test\\" /link /OUT:"$output\menu_test.exe" /INCREMENTAL:NO /Brepro user32.lib
 if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro /DUNICODE /D_UNICODE "$root\tests\pad_test.cpp" "$root\src\padicons.cpp" "$root\src\util.cpp" /Fo"$output\test\\" /link /OUT:"$output\pad_test.exe" /INCREMENTAL:NO /Brepro user32.lib
 if errorlevel 1 exit /b 1
@@ -35,6 +35,12 @@ if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro /DUNICODE /D_UNICODE "$root\tests\camera_test.cpp" "$root\src\camera.cpp" "$root\src\util.cpp" /Fo"$output\test\\" /link /OUT:"$output\camera_test.exe" /INCREMENTAL:NO /Brepro user32.lib
 if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro /DUNICODE /D_UNICODE "$root\tests\subtitles_test.cpp" "$root\src\subtitles.cpp" "$root\src\screentext.cpp" "$root\src\util.cpp" /Fo"$output\test\\" /link /OUT:"$output\subtitles_test.exe" /INCREMENTAL:NO /Brepro user32.lib gdi32.lib d3d9.lib
+if errorlevel 1 exit /b 1
+cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro "$root\tests\baf_test.cpp" /Fo"$output\test\\" /link /OUT:"$output\baf_test.exe" /INCREMENTAL:NO /Brepro
+if errorlevel 1 exit /b 1
+cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro /DUNICODE /D_UNICODE "$root\tests\mods_test.cpp" "$root\src\mods.cpp" "$root\src\modapi.cpp" "$root\src\screentext.cpp" "$root\src\util.cpp" "$root\src\input.cpp" /Fo"$output\test\\" /link /OUT:"$output\mods_test.exe" /INCREMENTAL:NO /Brepro user32.lib gdi32.lib d3d9.lib shell32.lib
+if errorlevel 1 exit /b 1
+cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /LD /utf-8 /Brepro /I"$root\include" "$root\examples\clock_plugin\clock_plugin.cpp" /Fo"$output\test\\" /link /OUT:"$output\clock_plugin.dll" /INCREMENTAL:NO /Brepro user32.lib
 exit /b %errorlevel%
 "@
 [IO.File]::WriteAllText((Join-Path $output 'compile.cmd'), $build, [Text.Encoding]::ASCII)

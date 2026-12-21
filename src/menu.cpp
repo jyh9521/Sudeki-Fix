@@ -15,6 +15,7 @@
 #include "game.hpp"
 #include "input.hpp"
 #include "menu_text.hpp"
+#include "modapi.hpp"
 #include "padicons.hpp"
 
 namespace sfx {
@@ -23,7 +24,7 @@ namespace {
 namespace km = keymap;
 
 constexpr int kRows = 9;   // rows on screen, and the game's own entries
-enum Page { kOptions, kSettingsPage, kKeysPage, kPadPage };
+enum Page { kOptions, kSettingsPage, kKeysPage, kPadPage, kModPage };
 
 // ---------------------------------------------------- layout of the menu
 // Offsets in UILayerOptionsMenu
@@ -217,6 +218,8 @@ const Setting kSettings[] = {
 };
 
 constexpr int kKeysRow = 14, kButtonsRow = 15;
+// After the settings, only when plugins added options: opens their page.
+constexpr int kModRow = static_cast<int>(std::size(kSettings));
 
 // The game's default key of each action (launcherdata\DefaultOptions.xml).
 struct KeyRow {
@@ -260,6 +263,7 @@ bool g_editing;            // g_edit and g_keys hold this visit's changes
 Config g_edit, g_saved;
 km::Map g_keys, g_saved_keys;
 padmap::Map g_buttons, g_saved_buttons;
+std::vector<int> g_mod_values, g_saved_mod_values;
 int g_capture_row = -1;
 ULONGLONG g_capture_until;
 BYTE g_value_buffer[(kRows + 1) * kTextSize];
@@ -273,8 +277,9 @@ std::wstring ReadText(const BYTE* slot) {
 int RowCount(int page) {
     switch (page) {
         case kOptions: return kRows + 1;
-        case kSettingsPage: return static_cast<int>(std::size(kSettings));
+        case kSettingsPage: return kModRow + (PluginOptions().empty() ? 0 : 1);
         case kKeysPage: return static_cast<int>(std::size(kKeyRows));
+        case kModPage: return static_cast<int>(PluginOptions().size());
         default: return static_cast<int>(std::size(kButtonRows));
     }
 }
@@ -283,12 +288,23 @@ int RowCount(int page) {
 bool Ours(int row) { return g_page != kOptions || row >= kRows; }
 
 std::wstring RowName(int page, int row) {
+    if (page == kModPage) return PluginOptions()[row].name;
+    if (page == kSettingsPage && row == kModRow) return Text(L"ModOptions");
     return Text(page == kOptions ? L"Options" : page == kSettingsPage ? kSettings[row].id : page == kKeysPage ? kKeyRows[row].id : kButtonRows[row].id);
 }
 std::wstring RowInfo(int page, int row) {
     if (page == kKeysPage) return Text(L"Key.Info");
     if (page == kPadPage) return Text(L"Button.Info");
+    if (page == kModPage) return PluginOptions()[row].info;
+    if (page == kSettingsPage && row == kModRow) return Text(L"ModOptions.Info");
     return Text((page == kOptions ? L"Options" : std::wstring(kSettings[row].id)) + L".Info");
+}
+
+std::wstring PluginValue(int row) {
+    const PluginOption& opt = PluginOptions()[row];
+    const int v = g_mod_values[row];
+    const size_t at = static_cast<size_t>((v - opt.min) / opt.step);
+    return at < opt.labels.size() ? opt.labels[at] : std::to_wstring(v);
 }
 
 // How a controller button is called on the page.
@@ -302,7 +318,9 @@ std::wstring ButtonName(int button) {
 
 std::wstring RowValue(int page, int row) {
     if (page == kOptions) return Text(L"Value.Open");
+    if (page == kModPage) return PluginValue(row);
     if (page == kSettingsPage) {
+        if (row == kModRow) return Text(L"Value.Open");
         if (row == kKeysRow) return Text(g_keys.Empty() ? L"Value.Default" : L"Value.Custom");
         if (row == kButtonsRow) return Text(g_buttons.Empty() ? L"Value.Default" : L"Value.Custom");
         return kSettings[row].show(g_edit);
@@ -393,6 +411,9 @@ void BeginEditing() {
     g_saved = g_edit = ReadConfig(IniPath());
     g_saved_keys = g_keys = CurrentKeyMap();
     g_saved_buttons = g_buttons = CurrentPadMap();
+    g_mod_values.clear();
+    for (const PluginOption& opt : PluginOptions()) g_mod_values.push_back(ReadPluginOption(opt));
+    g_saved_mod_values = g_mod_values;
 }
 
 void Save() {
@@ -402,6 +423,12 @@ void Save() {
     if (g_keys.target != g_saved_keys.target) ok = WriteKeyMap(IniPath(), g_keys) && ok;
     if (g_buttons.target != g_saved_buttons.target) ok = WritePadMap(IniPath(), g_buttons) && ok;
     Log("options menu: settings %s", ok ? "saved" : "could not be written to SudekiFix.ini");
+    for (size_t i = 0; i < g_mod_values.size() && i < PluginOptions().size(); ++i) {
+        if (g_mod_values[i] == g_saved_mod_values[i]) continue;
+        const PluginOption& opt = PluginOptions()[i];
+        if (!WritePluginOption(opt, g_mod_values[i])) Log("options menu: cannot write %s", Narrow(opt.ini).c_str());
+        if (opt.changed) opt.changed(g_mod_values[i], opt.user);
+    }
     // These can change while the game runs; the rest is read at the start.
     g_cfg.fps_limit = g_edit.fps_limit;
     g_cfg.anisotropy = g_edit.anisotropy;
@@ -481,10 +508,31 @@ bool HandlePress(void* menu, int button) {  // true: done, the game need not see
         return true;
     }
     const bool change = button == kLeft || button == kRight;
+    if (g_page == kModPage) {
+        const PluginOption& opt = PluginOptions()[row];
+        if (change) {
+            int& v = g_mod_values[row];
+            v += button == kLeft ? -opt.step : opt.step;
+            if (v > opt.max) v = opt.min;
+            if (v < opt.min) v = opt.min + (opt.max - opt.min) / opt.step * opt.step;
+            Refresh(menu);
+            PlayUiSound(game::kSndTick);
+        } else if (accept || back) {
+            ShowPage(menu, kSettingsPage, kModRow);
+            PlayUiSound(game::kSndLeave);
+        } else if (button == kRestore) {
+            for (size_t i = 0; i < g_mod_values.size(); ++i) g_mod_values[i] = PluginOptions()[i].default_value;
+            Refresh(menu);
+            PlayUiSound(game::kSndTick);
+        } else {
+            return false;
+        }
+        return true;
+    }
     if (g_page == kSettingsPage) {
-        const bool opens = row == kKeysRow || row == kButtonsRow;
+        const bool opens = row == kKeysRow || row == kButtonsRow || row == kModRow;
         if (opens && accept) {
-            ShowPage(menu, row == kKeysRow ? kKeysPage : kPadPage, 0);
+            ShowPage(menu, row == kKeysRow ? kKeysPage : row == kButtonsRow ? kPadPage : kModPage, 0);
             PlayUiSound(game::kSndEnter);
         } else if (accept || back) {
             LeavePages(menu);
