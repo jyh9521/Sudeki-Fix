@@ -8,7 +8,7 @@
 
 #include "../include/sudekifix_api.h"
 
-#define SUDEKIFIX_VERSION "0.10.1"
+#define SUDEKIFIX_VERSION "0.11.0"
 
 namespace sfx {
 
@@ -28,6 +28,7 @@ struct Config {
     // [Camera]
     int fov = 0;            // view angle of the normal camera, 0: the game's 60
     int camera_distance = 100;  // percent
+    int camera_collision = 1;   // 1: the camera stops in front of walls and floors
     // [Interface]
     int ui_proportions = 1;     // 0: stretched to the screen like the original
     int ui_size = 100;          // percent, 50 to 100
@@ -70,6 +71,7 @@ bool CheckTextImageCode();
 bool CheckMainLoopCode();
 bool CheckCameraCode();
 bool CheckCameraSpringCode();
+bool CheckCameraCollisionCode();
 bool CheckVoiceCode();
 bool CheckUiCode();
 void InstallDisplay();

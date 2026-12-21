@@ -10,7 +10,9 @@
 // the game uses for that.
 #include "camera.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <map>
 
 #include "game.hpp"
@@ -126,6 +128,105 @@ void __fastcall My_FollowCameraStep(void* self, void*, void* state) {
     reinterpret_cast<void(__thiscall*)(void*, void*)>(GameAddr(game::kFollowCameraStepCode))(self, state);
 }
 
+// The game only steers its cameras round what hides the character, slowly,
+// and lets them go through the ground and rocks meanwhile, most of all on
+// slopes. Each frame, once a follow camera has placed its node, the game's
+// own camera sweep (a ball of the camera's Radius, 0.2, against the level)
+// is cast from the character's chest to that place; where it hits, the node
+// is moved forward along that line. The view keeps its direction. Next frame
+// the camera starts from the place it chose itself, so its springs and its
+// own steering work as in the original.
+constexpr float kChest = 1.2f;       // above the character's feet
+constexpr float kNearest = 0.3f;     // closer is inside the character; then nothing is changed
+constexpr float kBackSpeed = 4.0f;   // meters per second the camera returns at once free
+
+void* g_update_code[std::size(game::kFollowCameras)];
+
+struct Kept {
+    void* node = nullptr;
+    float chosen[3];  // where the camera wanted to be
+    float shown[3];   // where it was drawn
+    float distance;   // of the drawn place from the chest
+};
+Kept g_kept;
+
+bool Sweep(void* camera, const float* from, const float* to, float* part) {
+    const uintptr_t sweep = GameAddr(game::kCameraSweep);
+    bool hit;
+    __asm {
+        push part
+        push from
+        push to
+        mov eax, camera
+        call sweep
+        mov hit, al
+    }
+    return hit;
+}
+
+void Release(void* counted) {
+    if (!counted || --At<uint32_t>(counted, 4) != 0) return;
+    const uintptr_t release = GameAddr(game::kReleaseCounted);
+    __asm {
+        mov edx, counted
+        call release
+    }
+}
+
+void KeepOut(void* camera, void* data, float seconds) {
+    void* node = At<void*>(camera, game::kCameraNode);
+    float* place = &At<float>(node, game::kNodePosition);
+    const float* feet = &At<float>(data, game::kDataTarget);
+    const float chest[3] = {feet[0], feet[1] + kChest, feet[2]};
+    const float way[3] = {place[0] - chest[0], place[1] - chest[1], place[2] - chest[2]};
+    const float length = std::sqrt(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
+    const bool same = g_kept.node == node;
+    g_kept.node = nullptr;
+    // The character's matrix (last value 1) has to be there. Too close is
+    // first person, too far is not following the character.
+    if (At<float>(data, game::kDataTarget + 0xc) != 1.0f || !(length > 1.0f && length < 60.0f)) return;
+    float part = 1;
+    float free = length;
+    if (Sweep(camera, chest, place, &part) && part >= 0 && part < 1 && part * length >= kNearest) free = part * length;
+    float shown = free;
+    if (same && seconds > 0) shown = std::min(free, g_kept.distance + kBackSpeed * std::min(seconds, 0.1f));
+    if (shown >= length - 0.001f) return;
+    g_kept.node = node;
+    g_kept.distance = shown;
+    for (int i = 0; i < 3; ++i) {
+        g_kept.chosen[i] = place[i];
+        place[i] = g_kept.shown[i] = chest[i] + way[i] * (shown / length);
+    }
+    ++At<uint16_t>(node, game::kNodeChanges);
+}
+
+using UpdateFn = void(__thiscall*)(void*, void*, void*, float);
+void __fastcall My_FollowCameraUpdate(void* self, void*, void* camera, void* data, float seconds) {
+    UpdateFn update = nullptr;
+    for (size_t i = 0; i < std::size(game::kFollowCameras); ++i) {
+        if (*static_cast<void**>(self) == reinterpret_cast<void*>(GameAddr(game::kFollowCameras[i]))) update = reinterpret_cast<UpdateFn>(g_update_code[i]);
+    }
+    if (!update) update = reinterpret_cast<UpdateFn>(GameAddr(game::kFollowCameraUpdateCode[0]));  // never: only these tables are hooked
+    void* node = camera ? At<void*>(camera, game::kCameraNode) : nullptr;
+    // The camera goes on from where it wanted to be, not from where it was drawn.
+    if (node && g_kept.node == node) {
+        float* place = &At<float>(node, game::kNodePosition);
+        if (place[0] == g_kept.shown[0] && place[1] == g_kept.shown[1] && place[2] == g_kept.shown[2]) {
+            for (int i = 0; i < 3; ++i) place[i] = g_kept.chosen[i];
+        } else {
+            g_kept.node = nullptr;
+        }
+    }
+    if (data) ++At<uint32_t>(data, 4);  // the call gives up the reference passed to it
+    update(self, camera, data, seconds);
+    if (node && data && g_cfg.camera_collision && At<void*>(camera, game::kCameraNode) == node) {
+        KeepOut(camera, data, seconds);
+    } else if (g_kept.node == node) {
+        g_kept.node = nullptr;
+    }
+    Release(data);
+}
+
 bool g_ready;
 void* g_block;  // the file the sets were in when they were scaled
 int g_fov, g_distance = 100;
@@ -180,12 +281,25 @@ void UpdateCamera() {
 
 void InstallCamera() {
     g_ready = CheckCameraCode();
-    if (!CheckCameraSpringCode()) return;
-    for (uintptr_t table : game::kFollowCameras) {
-        void* object = reinterpret_cast<void*>(GameAddr(table));
-        void** slot = static_cast<void**>(object) + game::kFollowCameraStep;
-        if (reinterpret_cast<uintptr_t>(*slot) != GameAddr(game::kFollowCameraStepCode)) continue;
-        HookVtable(&object, game::kFollowCameraStep, reinterpret_cast<void*>(&My_FollowCameraStep));
+    if (CheckCameraSpringCode()) {
+        for (uintptr_t table : game::kFollowCameras) {
+            void* object = reinterpret_cast<void*>(GameAddr(table));
+            void** slot = static_cast<void**>(object) + game::kFollowCameraStep;
+            if (reinterpret_cast<uintptr_t>(*slot) != GameAddr(game::kFollowCameraStepCode)) continue;
+            HookVtable(&object, game::kFollowCameraStep, reinterpret_cast<void*>(&My_FollowCameraStep));
+        }
+    }
+    if (CheckCameraCollisionCode()) {
+        int hooked = 0;
+        for (size_t i = 0; i < std::size(game::kFollowCameras); ++i) {
+            void* object = reinterpret_cast<void*>(GameAddr(game::kFollowCameras[i]));
+            void** slot = static_cast<void**>(object) + game::kFollowCameraUpdate;
+            if (reinterpret_cast<uintptr_t>(*slot) != GameAddr(game::kFollowCameraUpdateCode[i])) continue;
+            g_update_code[i] = *slot;
+            HookVtable(&object, game::kFollowCameraUpdate, reinterpret_cast<void*>(&My_FollowCameraUpdate));
+            ++hooked;
+        }
+        Log("camera: %d follow cameras kept out of walls and floors (%s)", hooked, g_cfg.camera_collision ? "on" : "off");
     }
 }
 

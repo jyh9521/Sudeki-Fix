@@ -96,6 +96,25 @@ static float Follow(int fps) {
 }
 static bool Near(float a, double b) { return std::fabs(a - b) < 0.01; }
 
+// Stand-ins for the game's update of a follow camera and for its sweep.
+static void* g_node;
+static float g_wanted[3], g_seen[3];
+static void __fastcall FakeUpdate(void*, void*, void*, void* data, float) {
+    float* place = &At<float>(g_node, 0xc0);
+    for (int i = 0; i < 3; ++i) g_seen[i] = place[i], place[i] = g_wanted[i];
+    --At<uint32_t>(data, 4);
+}
+static bool g_hit;
+static float g_part;
+static float g_from[3], g_to[3];
+static int g_sweeps;
+static bool __stdcall FakeSweep(const float* to, const float* from, float* part) {
+    for (int i = 0; i < 3; ++i) g_to[i] = to[i], g_from[i] = from[i];
+    ++g_sweeps;
+    *part = g_hit ? g_part : 1;
+    return g_hit;
+}
+
 int wmain(int argc, wchar_t** argv) {
     HMODULE image = argc < 2 ? nullptr : LoadLibraryExW(argv[1], nullptr, DONT_RESOLVE_DLL_REFERENCES);
     if (!image) {
@@ -214,6 +233,68 @@ int wmain(int argc, wchar_t** argv) {
     bool same = true;
     for (auto& e : all) same = same && Get(base, e.first) == e.second;
     CHECK(same && Get(wide, 4) == 110 && Get(wide, 0x1e) == 5.5f);
+
+    // Kept out of walls and floors. The game's update of a follow camera is a
+    // stand-in that puts the camera where it wants to be; the game's own sweep
+    // is used first (no level: nothing is hit), then a stand-in.
+    {
+        BYTE data[0x100] = {};
+        At<uint32_t>(data, 4) = 100;
+        float* feet = &At<float>(data, 0x70);
+        feet[0] = 10, feet[1] = 0, feet[2] = 10;
+        At<float>(data, 0x7c) = 1;
+        float* place = &At<float>(transform, 0xc0);
+        const float chest[3] = {10, 1.2f, 10};
+        g_wanted[0] = 10, g_wanted[1] = 3.2f, g_wanted[2] = 14;  // 4.47 from the chest
+        g_node = transform;
+        Jump(game::kFollowCameraUpdateCode[0], reinterpret_cast<void*>(&FakeUpdate));
+        void** table = reinterpret_cast<void**>(GameAddr(game::kFollowCameras[0]));
+        auto game_update = reinterpret_cast<void(__thiscall*)(void*, void*, void*, float)>(table[game::kFollowCameraUpdate]);
+        // Like the game: a reference is added for the call, which gives it up.
+        auto update = [&](void* self, void* cam, BYTE* d, float s) { ++At<uint32_t>(d, 4); game_update(self, cam, d, s); };
+        CHECK(table[game::kFollowCameraUpdate] != reinterpret_cast<void*>(GameAddr(game::kFollowCameraUpdateCode[0])));
+        auto at = [&](const float* p, double x, double y, double z) { return Near(p[0], x) && Near(p[1], y) && Near(p[2], z); };
+        auto changes = [&] { return At<uint16_t>(transform, 0x2c); };
+
+        // The game's sweep without its startup code: its statics count as
+        // made, and there is no physics world.
+        VirtualProtect(reinterpret_cast<void*>(GameAddr(0x80f000)), 0x1000, PAGE_READWRITE, &old);
+        At<uint32_t>(reinterpret_cast<void*>(GameAddr(0x80f788)), 0) = 3;
+        update(&table, camera, data, 1.0f / 60);
+        CHECK(at(place, 10, 3.2, 14) && At<uint32_t>(data, 4) == 100);
+
+        Jump(game::kCameraSweep, reinterpret_cast<void*>(&FakeSweep));
+        g_hit = true, g_part = 0.5f;
+        const uint16_t before = changes();
+        update(&table, camera, data, 1.0f / 60);
+        CHECK(at(place, 10, 2.2, 12) && changes() == before + 1);
+        CHECK(at(g_from, 10, 1.2, 10) && at(g_to, 10, 3.2, 14) && g_sweeps == 1);
+        update(&table, camera, data, 1.0f / 60);  // the camera goes on from where it wanted to be
+        CHECK(at(g_seen, 10, 3.2, 14) && at(place, 10, 2.2, 12));
+
+        g_hit = false;  // free: back at 4 meters per second
+        update(&table, camera, data, 0.1f);
+        const float back = (2.2360680f + 0.4f) / 4.4721360f;
+        CHECK(at(place, chest[0], chest[1] + 2 * back, chest[2] + 4 * back));
+        for (int i = 0; i < 10; ++i) update(&table, camera, data, 0.1f);
+        CHECK(at(place, 10, 3.2, 14) && place[1] == 3.2f);
+
+        g_hit = true, g_part = 0.05f;  // inside the character: left alone
+        update(&table, camera, data, 1.0f / 60);
+        CHECK(place[1] == 3.2f && place[2] == 14);
+        g_wanted[1] = 1.7f, g_wanted[2] = 10;  // first person
+        g_part = 0.5f;
+        update(&table, camera, data, 1.0f / 60);
+        CHECK(place[1] == 1.7f);
+        g_wanted[1] = 3.2f, g_wanted[2] = 14;
+        g_cfg.camera_collision = 0;
+        update(&table, camera, data, 1.0f / 60);
+        CHECK(place[1] == 3.2f);
+        g_cfg.camera_collision = 1;
+        At<float>(data, 0x7c) = 0;  // no character yet
+        update(&table, camera, data, 1.0f / 60);
+        CHECK(place[1] == 3.2f && At<uint32_t>(data, 4) == 100);
+    }
 
     if (g_failed) {
         printf("%d of %d checks failed\n", g_failed, g_checks);

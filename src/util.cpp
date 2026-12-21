@@ -88,6 +88,7 @@ Config ReadConfig(const std::wstring& ini) {
     c.shadow_size = ReadInt(ini, L"Graphics", L"ShadowResolution", d.shadow_size);
     c.fov = ReadInt(ini, L"Camera", L"FOV", d.fov);
     c.camera_distance = ReadInt(ini, L"Camera", L"Distance", d.camera_distance);
+    c.camera_collision = ReadInt(ini, L"Camera", L"Collision", d.camera_collision);
     c.ui_proportions = ReadInt(ini, L"Interface", L"Proportions", d.ui_proportions);
     c.ui_size = ReadInt(ini, L"Interface", L"Size", d.ui_size);
     c.skip_intro = ReadInt(ini, L"Startup", L"SkipIntro", d.skip_intro);
@@ -121,6 +122,7 @@ bool WriteConfig(const std::wstring& ini, const Config& c) {
     put_int(L"Graphics", L"ShadowResolution", old.shadow_size, c.shadow_size);
     put_int(L"Camera", L"FOV", old.fov, c.fov);
     put_int(L"Camera", L"Distance", old.camera_distance, c.camera_distance);
+    put_int(L"Camera", L"Collision", old.camera_collision, c.camera_collision);
     put_int(L"Interface", L"Proportions", old.ui_proportions, c.ui_proportions);
     put_int(L"Interface", L"Size", old.ui_size, c.ui_size);
     put_int(L"Startup", L"SkipIntro", old.skip_intro, c.skip_intro);
@@ -136,7 +138,8 @@ void LoadConfig() {
     Log("config: mode=%d size=%dx%d vsync=%d fps=%d aa=%d aniso=%d shadows=%d fov=%d distance=%d subtitles=%d relax_audio=%d mods=%d", g_cfg.mode,
         g_cfg.width, g_cfg.height, g_cfg.vsync, g_cfg.fps_limit, g_cfg.anti_aliasing, g_cfg.anisotropy, g_cfg.shadow_size,
         g_cfg.fov, g_cfg.camera_distance, g_cfg.subtitles, g_cfg.relax_audio_cap, g_cfg.mods);
-    Log("config: supersampling=%d interface=%d/%d skip_intro=%d", g_cfg.super_sampling, g_cfg.ui_proportions, g_cfg.ui_size, g_cfg.skip_intro);
+    Log("config: supersampling=%d interface=%d/%d skip_intro=%d camera_collision=%d", g_cfg.super_sampling, g_cfg.ui_proportions, g_cfg.ui_size,
+        g_cfg.skip_intro, g_cfg.camera_collision);
     LoadKeyMap(ini);
 }
 
@@ -191,6 +194,7 @@ bool CheckTextImageCode() { return CheckFeature(game::kTextImageSignatures, "pic
 bool CheckMainLoopCode() { return CheckFeature(game::kMainLoopSignatures, "camera and button settings without effect"); }
 bool CheckVoiceCode() { return CheckFeature(game::kVoiceSignatures, "no subtitles for voices"); }
 bool CheckCameraSpringCode() { return CheckFeature(game::kCameraSpringSignatures, "camera springs left to the game"); }
+bool CheckCameraCollisionCode() { return CheckFeature(game::kCameraCollisionSignatures, "camera may go into walls as in the original"); }
 bool CheckUiCode() { return CheckFeature(game::kUiSignatures, "interface left to the game"); }
 bool CheckCameraCode() { return CheckFeature(game::kCameraSignatures, "cameras left to the game"); }
 

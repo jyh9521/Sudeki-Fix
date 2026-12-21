@@ -99,6 +99,15 @@ constexpr uintptr_t kFollowCameras[] = {0x6d9854, 0x6d98e4, 0x6d9984, 0x6d9d44};
 constexpr int kFollowCameraStep = 20;                // place in those tables
 constexpr uintptr_t kFollowCameraStepCode = 0x47b6e0;  // thiscall, stack: the state of this frame
 constexpr size_t kStateSpringTime = 0xc;             // seconds, squared by the three springs
+// Keeping those cameras out of walls and floors.
+constexpr int kFollowCameraUpdate = 3;               // thiscall, stack: camera, counted data, seconds
+constexpr uintptr_t kFollowCameraUpdateCode[] = {0x47c190, 0x59daf0, 0x5a2f00, 0x47c190};
+constexpr uintptr_t kCameraSweep = 0x4e8a90;         // eax = camera, stack: to, from, float* part; al: hit
+constexpr uintptr_t kReleaseCounted = 0x534540;      // edx = counted object no longer used
+constexpr size_t kCameraNode = 0x34;                 // the scene node that is drawn from
+constexpr size_t kNodePosition = 0xc0;               // last row of the node's matrix
+constexpr size_t kNodeChanges = 0x2c;                // word, counted up when the matrix changes
+constexpr size_t kDataTarget = 0x70;                 // position of the followed character
 
 // Window class the renderer creates (0x68d970).
 constexpr const char* kRenderWindowClass = "Render Window";
@@ -200,6 +209,17 @@ constexpr Signature kCameraSpringSignatures[] = {
     {0x47d5b7, {0xd8, 0x4e, 0x0c, 0xd8, 0x4e, 0x0c}, 6, 0},                    // height: the time, twice
     {0x47cae0, {0xd9, 0x46, 0x0c}, 3, 0},                                      // distance
     {0x47caeb, {0xd9, 0x46, 0x0c, 0xde, 0xca}, 5, 0},
+};
+constexpr Signature kCameraCollisionSignatures[] = {
+    {0x4e8a90, {0x51, 0x53, 0x55, 0x56, 0x8b, 0x74, 0x24, 0x1c}, 8, 0},        // the camera's sweep
+    {0x4e8b5c, {0xa1, 0x6c, 0xf7, 0x80, 0x00, 0x8b, 0x08, 0xd9}, 8, 1},        // reads the part of the way
+    {0x534540, {0x85, 0xd2, 0x74, 0x31, 0x8b, 0x42, 0x08, 0x83}, 8, 0},
+    {0x53461a, {0x8b, 0x40, 0x34, 0xd9, 0x98, 0xc0, 0x00, 0x00}, 8, 0},        // sets the node's position
+    {0x556efb, {0x8b, 0x88, 0xc0, 0x00, 0x00, 0x00, 0x89, 0x4b}, 8, 0},        // the frame starts from it
+    {0x47bd27, {0x8b, 0x46, 0x04, 0xb9, 0x10, 0x00, 0x00, 0x00}, 8, 0},        // the character into the data
+    {0x47c190, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8, 0x8b, 0x45}, 8, 0},
+    {0x59daf0, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf0, 0x8b, 0x45}, 8, 0},
+    {0x5a2f00, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf0, 0x8b, 0x45}, 8, 0},
 };
 
 }  // namespace sfx::game
