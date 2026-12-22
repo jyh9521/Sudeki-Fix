@@ -132,13 +132,12 @@ void __fastcall My_FollowCameraStep(void* self, void*, void* state) {
 // and lets them go through the ground and rocks meanwhile, most of all on
 // slopes. Each frame, once a follow camera has placed its node, the game's
 // own camera sweep (a ball of the camera's Radius, 0.2, against the level)
-// is cast from the character's chest to that place and back; where it hits, the node
+// is cast from the character's chest to that place; where it hits, the node
 // is moved forward along that line. The view keeps its direction. Next frame
 // the camera starts from the place it chose itself, so its springs and its
 // own steering work as in the original.
 constexpr float kChest = 1.2f;       // above the character's feet
 constexpr float kNearest = 0.3f;     // closer is inside the character; then nothing is changed
-constexpr float kNearestBack = 0.75f;  // the same from the camera's side, out of the character's body
 constexpr float kBackSpeed = 4.0f;   // meters per second the camera returns at once free
 
 void* g_update_code[std::size(game::kFollowCameras)];
@@ -189,13 +188,6 @@ void KeepOut(void* camera, void* data, float seconds) {
     float part = 1;
     float free = length;
     if (Sweep(camera, chest, place, &part) && part >= 0 && part < 1 && part * length >= kNearest) free = part * length;
-    // A floor only stops what comes down on it: when the character drops
-    // below a ledge the sweep from the chest goes up through it. Cast from
-    // the camera's place too, and keep the hit nearer the chest.
-    part = 1;
-    if (Sweep(camera, place, chest, &part) && part >= 0 && part < 1 && (1 - part) * length >= kNearestBack) {
-        free = std::min(free, (1 - part) * length);
-    }
     float shown = free;
     if (same && seconds > 0) shown = std::min(free, g_kept.distance + kBackSpeed * std::min(seconds, 0.1f));
     if (shown >= length - 0.001f) return;

@@ -8,7 +8,7 @@
 
 #include "../include/sudekifix_api.h"
 
-#define SUDEKIFIX_VERSION "0.11.1"
+#define SUDEKIFIX_VERSION "0.11.0"
 
 namespace sfx {
 
