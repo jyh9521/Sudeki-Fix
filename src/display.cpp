@@ -11,6 +11,7 @@
 
 #include <algorithm>
 
+#include "brightness.hpp"
 #include "game.hpp"
 #include "padicons.hpp"
 #include "quit.hpp"
@@ -219,12 +220,14 @@ HRESULT STDMETHODCALLTYPE My_Present(IDirect3DDevice9* dev, const RECT* src, con
     UpdateShadows(dev);
     UpdateUi();
     DrawSubtitles(dev);
+    DrawBrightness(dev);
     LimitFrame();
     return o_Present(dev, src, dst, wnd, dirty);
 }
 
 HRESULT STDMETHODCALLTYPE My_Reset(IDirect3DDevice9* dev, D3DPRESENT_PARAMETERS* pp) {
     AdjustPresent(pp);
+    ReleaseBrightness();
     HRESULT hr = o_Reset(dev, pp);
     Log("Reset -> %08X", hr);
     ResetUi();
@@ -252,6 +255,7 @@ void HookDevice(IDirect3DDevice9* dev) {
         Log("anisotropic filtering x%d (card supports x%d)", g_cfg.anisotropy, g_max_anisotropy);
     }
     InstallUi(dev);
+    InstallBrightness(dev);
     Log("device hooked");
 }
 

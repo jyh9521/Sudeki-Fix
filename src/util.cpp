@@ -86,6 +86,7 @@ Config ReadConfig(const std::wstring& ini) {
     c.super_sampling = ReadInt(ini, L"Graphics", L"SuperSampling", d.super_sampling);
     c.anisotropy = ReadInt(ini, L"Graphics", L"Anisotropy", d.anisotropy);
     c.shadow_size = ReadInt(ini, L"Graphics", L"ShadowResolution", d.shadow_size);
+    c.brightness = ReadInt(ini, L"Graphics", L"Brightness", d.brightness);
     c.fov = ReadInt(ini, L"Camera", L"FOV", d.fov);
     c.camera_distance = ReadInt(ini, L"Camera", L"Distance", d.camera_distance);
     c.camera_collision = ReadInt(ini, L"Camera", L"Collision", d.camera_collision);
@@ -120,6 +121,7 @@ bool WriteConfig(const std::wstring& ini, const Config& c) {
     put_int(L"Graphics", L"SuperSampling", old.super_sampling, c.super_sampling);
     put_int(L"Graphics", L"Anisotropy", old.anisotropy, c.anisotropy);
     put_int(L"Graphics", L"ShadowResolution", old.shadow_size, c.shadow_size);
+    put_int(L"Graphics", L"Brightness", old.brightness, c.brightness);
     put_int(L"Camera", L"FOV", old.fov, c.fov);
     put_int(L"Camera", L"Distance", old.camera_distance, c.camera_distance);
     put_int(L"Camera", L"Collision", old.camera_collision, c.camera_collision);
@@ -138,8 +140,8 @@ void LoadConfig() {
     Log("config: mode=%d size=%dx%d vsync=%d fps=%d aa=%d aniso=%d shadows=%d fov=%d distance=%d subtitles=%d relax_audio=%d mods=%d", g_cfg.mode,
         g_cfg.width, g_cfg.height, g_cfg.vsync, g_cfg.fps_limit, g_cfg.anti_aliasing, g_cfg.anisotropy, g_cfg.shadow_size,
         g_cfg.fov, g_cfg.camera_distance, g_cfg.subtitles, g_cfg.relax_audio_cap, g_cfg.mods);
-    Log("config: supersampling=%d interface=%d/%d skip_intro=%d camera_collision=%d", g_cfg.super_sampling, g_cfg.ui_proportions, g_cfg.ui_size,
-        g_cfg.skip_intro, g_cfg.camera_collision);
+    Log("config: supersampling=%d interface=%d/%d skip_intro=%d camera_collision=%d brightness=%d", g_cfg.super_sampling, g_cfg.ui_proportions, g_cfg.ui_size,
+        g_cfg.skip_intro, g_cfg.camera_collision, g_cfg.brightness);
     LoadKeyMap(ini);
 }
 

@@ -27,6 +27,8 @@ constexpr MenuText kMenuText[] = {
     {L"Anisotropy.Info", L"Keeps textures sharp at a distance."},
     {L"Shadows", L"Shadow Resolution"},
     {L"Shadows.Info", L"Higher values give shadows smoother edges. Takes effect at once."},
+    {L"Brightness", L"Brightness"},
+    {L"Brightness.Info", L"Brightens dark places while black and white stay as they are. 100% is the original. Takes effect at once."},
     {L"VSync", L"Vertical Sync (restart)"},
     {L"VSync.Info", L"Prevents tearing. Takes effect the next time the game starts."},
     {L"FPSLimit", L"Frame Rate Limit"},

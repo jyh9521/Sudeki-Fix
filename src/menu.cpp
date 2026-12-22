@@ -190,6 +190,8 @@ const Setting kSettings[] = {
      [](Config& c, int d) { c.anisotropy = Step({0, 2, 4, 8, 16}, c.anisotropy, d); }},
     {L"Shadows", [](const Config& c) { return c.shadow_size > 0 ? std::to_wstring(c.shadow_size) : Text(L"Value.Original"); },
      [](Config& c, int d) { c.shadow_size = Step({0, 1024, 2048, 4096}, c.shadow_size, d); }},
+    {L"Brightness", [](const Config& c) { return std::to_wstring(c.brightness) + L"%"; },
+     [](Config& c, int d) { c.brightness = Step({60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 180, 200, 220, 250}, c.brightness, d); }},
     {L"VSync", [](const Config& c) { return OnOff(c.vsync); }, [](Config& c, int) { c.vsync = !c.vsync; }},
     {L"FPSLimit", [](const Config& c) { return c.fps_limit > 0 ? std::to_wstring(c.fps_limit) : Text(L"Value.Off"); },
      [](Config& c, int d) { c.fps_limit = Step({0, 30, 60, 90, 120, 144, 165, 240}, c.fps_limit, d); }},
@@ -217,7 +219,7 @@ const Setting kSettings[] = {
     {L"Mods", [](const Config& c) { return OnOff(c.mods); }, [](Config& c, int) { c.mods = !c.mods; }},
 };
 
-constexpr int kKeysRow = 14, kButtonsRow = 15;
+constexpr int kKeysRow = 15, kButtonsRow = 16;
 // After the settings, only when plugins added options: opens their page.
 constexpr int kModRow = static_cast<int>(std::size(kSettings));
 
@@ -541,11 +543,13 @@ bool HandlePress(void* menu, int button) {  // true: done, the game need not see
             PlayUiSound(game::kSndFail);
         } else if (change) {
             kSettings[row].change(g_edit, button == kLeft ? -1 : 1);
+            g_cfg.brightness = g_edit.brightness;  // seen while choosing
             Refresh(menu);
             PlayUiSound(game::kSndTick);
         } else if (button == kRestore) {
             g_edit = Config();
             g_edit.log = g_saved.log;
+            g_cfg.brightness = g_edit.brightness;
             Refresh(menu);
             PlayUiSound(game::kSndTick);
         } else {

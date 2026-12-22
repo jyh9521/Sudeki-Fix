@@ -23,6 +23,7 @@ A modernization patch for the GOG version of *Sudeki* (the 2005 PC release). It 
 | In-game settings | Change the options and controls above from the game's own OPTIONS menu, see below |
 | Key remapping | In the OPTIONS menu, or as `pressed key=game key` under `[KeyMap]` in `SudekiFix.ini`. Keys can be swapped or disabled, and mouse buttons and keys can stand in for each other |
 | Shadow resolution | The original shadow maps are 512 and 1024. The default is raised to 4096 for finer edges; the original sizes can be restored on the settings page |
+| Brightness | 50% to 250%; the default of 100% is the original brightness. Higher values brighten dark places while black and white stay as they are, and the picture changes while you adjust it on the settings page. The Gamma setting of the original launcher only works in exclusive full screen mode; the patch makes it work in borderless and windowed mode too. New in 0.12.0 and not yet confirmed in actual play |
 | Icons in text | Button icons in dialogue and tutorials are drawn at the width the text asks for. The original uses the size of the image, which makes the triggers, D-pad and Back twice as large |
 | Controller | Can be connected after the game has started. Button icons follow the device used last: controller icons for the controller, keyboard icons for the keyboard. Screenshot and window-switching shortcuts and mouse clicks do not change the icons |
 | Alt+F4 | Opens the game's own "quit to Windows?" question. In menus, movies and loading screens, where the game does not have that screen, a Windows dialog asks instead |
@@ -54,7 +55,7 @@ Open the game's OPTIONS menu. The last entry, below Mouse sensitivity, is **Sude
 - Controller button page: select an entry and confirm, then press and release the button you want. This applies only while you control a character, and tutorial icons still show the original buttons.
 - Changes are saved to `SudekiFix.ini` when you go back. F3 shows help, and F4 restores the defaults of the current page.
 - There is no separate switch for custom keys. Changing any key turns them on, and restoring the defaults turns them off.
-- Anisotropic filtering, shadow resolution, frame rate limit, field of view, camera distance, interface shape and size, subtitles and keys take effect as soon as you go back. Entries marked (restart) take effect the next time the game starts.
+- Brightness changes while you adjust it. Anisotropic filtering, shadow resolution, frame rate limit, field of view, camera distance, interface shape and size, subtitles and keys take effect as soon as you go back. Entries marked (restart) take effect the next time the game starts.
 - The arrow keys, Enter, Esc, F3, F4 and the Windows key operate the menu and cannot be chosen as new keys. To remap them, edit `[KeyMap]` in `SudekiFix.ini`.
 
 Mods can translate these pages: put a `sudekifix_lang.ini` (UTF-16 LE with BOM) in the mod folder and write `id=translation` under `[Menu]`. The ids are in [src/menu_text.hpp](src/menu_text.hpp).

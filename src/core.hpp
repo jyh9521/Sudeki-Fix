@@ -8,7 +8,7 @@
 
 #include "../include/sudekifix_api.h"
 
-#define SUDEKIFIX_VERSION "0.11.0"
+#define SUDEKIFIX_VERSION "0.12.0"
 
 namespace sfx {
 
@@ -25,6 +25,7 @@ struct Config {
     int super_sampling = 100;  // percent of the resolution, 100 to 200
     int anisotropy = 16;   // 0: leave the game's filtering alone
     int shadow_size = 4096; // shadow map size, 0: the game's 512 and 1024
+    int brightness = 100;   // percent, 50 to 250
     // [Camera]
     int fov = 0;            // view angle of the normal camera, 0: the game's 60
     int camera_distance = 100;  // percent
