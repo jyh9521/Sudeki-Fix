@@ -194,9 +194,12 @@ bool Tilt(void* camera, float* matrix, float* way, float length, float seconds, 
     const float lowest = g_cfg.camera_collision ? kLowest : std::max(kLowest, -std::asin(std::min((kChest - kAboveFeet) / length, 1.0f)));
     const float least = std::min(lowest - height, 0.0f), most = std::max(kHighest - height, 0.0f);
 
-    // Above 0: up. The game has applied its sensitivity and its own setting
-    // for an inverted axis; first person uses the same value.
-    const float input = At<float>(camera, game::kCameraInputPitch);
+    // Above 0: up. The value is the one for first person, with the game's
+    // option for inverting it applied (on unless the player changed it). That
+    // is taken out again: this view has a setting of its own.
+    float input = At<float>(camera, game::kCameraInputPitch);
+    if (Global<BYTE>(game::kInvertPitch)) input = -input;
+    if (g_cfg.vertical_invert) input = -input;
     if (At<float>(camera, game::kCameraInputReturn) > 0.5f) g_tilt_return = true;
     if (input != 0) {
         const float speed = std::min(std::max(g_cfg.vertical_speed, 10), 500) / 100.0f;
@@ -210,7 +213,7 @@ bool Tilt(void* camera, float* matrix, float* way, float length, float seconds, 
     g_tilt_fade = same ? std::min(g_tilt_fade + seconds / kTiltFadeTime, 1.0f) : 0.0f;
     const float angle = std::min(std::max(g_tilt, least), most) * g_tilt_fade * g_tilt_fade * (3 - 2 * g_tilt_fade);
     if (angle == 0) return false;
-    const float axis[3] = {forward[2] / level, 0, -forward[0] / level};  // to the right, level: the horizon stays straight
+    const float axis[3] = {forward[2] / level, 0, -forward[0] / level};  // level: the horizon stays straight
     for (int row = 0; row < 3; ++row) Turn(matrix + row * 4, axis, angle);
     Turn(way, axis, angle);
     return true;
@@ -225,12 +228,15 @@ TransformCoord_t o_TransformCoord;
 float* WINAPI My_TransformCoord(float* out, const float* v, const float* m) {
     const uintptr_t caller = reinterpret_cast<uintptr_t>(_ReturnAddress());
     if (g_tilted && (caller == GameAddr(game::kStickDirectionReturn) || caller == GameAddr(game::kStickStoredReturn))) {
+        // Both from the matrix itself: the game's world is right-handed, but
+        // its rows are right, up and forward, so none follows from the others.
         const float level = std::sqrt(m[8] * m[8] + m[10] * m[10]);
-        if (level > 0.01f) {
-            const float x = m[8] / level, z = m[10] / level, right = v[0], ahead = v[2];
-            out[0] = right * z + ahead * x;
+        const float side = std::sqrt(m[0] * m[0] + m[2] * m[2]);
+        if (level > 0.01f && side > 0.01f) {
+            const float right = v[0] / side, ahead = v[2] / level;
+            out[0] = right * m[0] + ahead * m[8];
             out[1] = 0;
-            out[2] = ahead * z - right * x;
+            out[2] = right * m[2] + ahead * m[10];
             return out;
         }
     }

@@ -8,7 +8,7 @@
 
 #include "../include/sudekifix_api.h"
 
-#define SUDEKIFIX_VERSION "0.13.0"
+#define SUDEKIFIX_VERSION "0.13.1"
 
 namespace sfx {
 
@@ -31,6 +31,7 @@ struct Config {
     int camera_distance = 100;  // percent
     int camera_collision = 1;   // 1: the camera stops in front of walls and floors
     int vertical_look = 1;      // 1: right stick and mouse tilt the camera, 0: they zoom
+    int vertical_invert = 0;    // 1: stick up looks down
     int vertical_speed = 100;   // percent, 10 to 500
     // [Interface]
     int ui_proportions = 1;     // 0: stretched to the screen like the original

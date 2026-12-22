@@ -108,6 +108,28 @@ static void __fastcall FakeUpdate(void*, void*, void* camera, void* data, float)
     for (int i = 0; i < 3; ++i) g_seen[i] = place[i], place[i] = g_wanted[i];
     --At<uint32_t>(data, 4);
 }
+// The game builds the matrix of a camera from its view direction (0x5d5e70).
+static float* WINAPI Normalize(float* out, const float* v) {
+    const float length = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    for (int i = 0; i < 3; ++i) out[i] = v[i] / length;
+    return out;
+}
+static void LookAlong(void* node, const float* forward, const float* above) {
+    const uintptr_t fn = GameAddr(0x5d5e70);
+    __asm {
+        push esi
+        push edi
+        push ebx
+        push 1
+        mov eax, forward
+        mov esi, above
+        mov edi, node
+        call fn
+        pop ebx
+        pop edi
+        pop esi
+    }
+}
 static bool g_hit;
 static float g_part;
 static float g_from[3], g_to[3];
@@ -336,14 +358,24 @@ int wmain(int argc, wchar_t** argv) {
         At<BYTE>(reinterpret_cast<void*>(GameAddr(0x7c2fe3)), 0) = 1;
         send(-0.5f);
         CHECK(Near(At<float>(cam, 0x6c), -up));
-        At<BYTE>(reinterpret_cast<void*>(GameAddr(0x7c2fe3)), 0) = 0;
+        BYTE& game_invert = At<BYTE>(reinterpret_cast<void*>(GameAddr(0x7c2fe3)), 0);
+        game_invert = 0;
 
         auto tilt = [&](float input, float zoom, int frames, float s) {
             At<float>(cam, 0x68) = zoom, At<float>(cam, 0x6c) = input;
             for (int i = 0; i < frames; ++i) update(&table, cam, data, s);
         };
         float* view = &At<float>(transform, 0x90);
-        const float level_view[12] = {-1, 0, 0, 0, 0, 0.8944272f, -0.4472136f, 0, 0, -0.4472136f, -0.8944272f, 0};
+        void** normalize = reinterpret_cast<void**>(GameAddr(0x69a2b0));
+        VirtualProtect(normalize, 4, PAGE_READWRITE, &old);
+        *normalize = reinterpret_cast<void*>(&Normalize);
+        const float looking[3] = {0, -0.4472136f, -0.8944272f}, above[3] = {0, 1, 0};
+        LookAlong(transform, looking, above);
+        float level_view[12];
+        memcpy(level_view, view, sizeof(level_view));
+        printf("matrix by the game: right %.2f %.2f %.2f, up %.2f %.2f %.2f, forward %.2f %.2f %.2f\n", view[0], view[1], view[2], view[4], view[5], view[6], view[8], view[9], view[10]);
+        CHECK(Near(view[8], looking[0]) && Near(view[9], looking[1]) && Near(view[10], looking[2]) && view[5] > 0);
+        CHECK(Near(view[0], 1));  // right-handed world: looking along -z, right is +x
         auto reset = [&] { memcpy(view, level_view, sizeof(level_view)); memcpy(place, g_wanted, sizeof(g_wanted)); };
         auto dot = [&](int a, int b) { return view[a * 4] * view[b * 4] + view[a * 4 + 1] * view[b * 4 + 1] + view[a * 4 + 2] * view[b * 4 + 2]; };
         auto height = [&] { return std::atan2(place[1] - chest[1], std::hypot(place[0] - chest[0], place[2] - chest[2])) * 180.0 / 3.14159265; };
@@ -370,7 +402,9 @@ int wmain(int argc, wchar_t** argv) {
         auto d = stick(0, 1);
         CHECK(Near(d.first, 0) && Near(d.second, -1));
         d = stick(0.6f, 0.6f);
-        CHECK(Near(d.first, -0.6) && Near(d.second, -0.6));
+        CHECK(Near(d.first, 0.6) && Near(d.second, -0.6));
+        d = stick(1, 0);
+        CHECK(Near(d.first, 1) && Near(d.second, 0));
 
         tilt(-1, 0, 200, 1.0f / 60);
         CHECK(std::fabs(height() - 70) < 0.05);
@@ -410,6 +444,26 @@ int wmain(int argc, wchar_t** argv) {
         tilt(1, 0, 5, 1.0f / 60);
         CHECK(place[1] == 1.7f && place[2] == 10 && same_view(view));
         g_wanted[1] = 3.2f, g_wanted[2] = 14;
+
+        // Stick up looks up whatever the game's option for first person says;
+        // only the patch's own setting turns it round.
+        for (int option = 0; option < 2; ++option) {
+            for (int invert = 0; invert < 2; ++invert) {
+                game_invert = static_cast<BYTE>(option);
+                g_cfg.vertical_invert = invert;
+                At<float>(cam, 0x78) = 1;
+                reset();
+                tilt(0, 0, 1, 1.0f / 60);
+                At<float>(cam, 0x78) = 0;
+                tilt(0, 0, 120, 1.0f / 60);
+                send(-1);  // stick up, through the game's own handler
+                for (int i = 0; i < 10; ++i) update(&table, cam, data, 1.0f / 60);
+                CHECK(invert ? height() > start + 3 && view[9] < looking[1] - 0.03f : height() < start - 3 && view[9] > looking[1] + 0.03f);
+                send(0);
+            }
+        }
+        game_invert = 0;
+        g_cfg.vertical_invert = 0;
 
         g_cfg.vertical_look = 0;  // as in the original
         reset();

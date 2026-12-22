@@ -205,6 +205,11 @@ const Setting kSettings[] = {
          return std::wstring(text);
      },
      [](Config& c, int d) { c.camera_distance = Step({75, 100, 125, 150, 175, 200, 250}, c.camera_distance, d); }},
+    {L"Collision", [](const Config& c) { return OnOff(c.camera_collision); }, [](Config& c, int) { c.camera_collision = !c.camera_collision; }},
+    {L"VerticalLook", [](const Config& c) { return OnOff(c.vertical_look); }, [](Config& c, int) { c.vertical_look = !c.vertical_look; }},
+    {L"VerticalSpeed", [](const Config& c) { return std::to_wstring(c.vertical_speed) + L"%"; },
+     [](Config& c, int d) { c.vertical_speed = Step({25, 50, 75, 100, 125, 150, 175, 200, 250, 300, 400}, c.vertical_speed, d); }},
+    {L"VerticalInvert", [](const Config& c) { return OnOff(c.vertical_invert); }, [](Config& c, int) { c.vertical_invert = !c.vertical_invert; }},
     {L"UIProportions", [](const Config& c) { return Text(c.ui_proportions ? L"Value.Centred" : L"Value.Stretched"); },
      [](Config& c, int) { c.ui_proportions = !c.ui_proportions; }},
     {L"UISize", [](const Config& c) { return std::to_wstring(c.ui_size) + L"%"; },
@@ -219,7 +224,7 @@ const Setting kSettings[] = {
     {L"Mods", [](const Config& c) { return OnOff(c.mods); }, [](Config& c, int) { c.mods = !c.mods; }},
 };
 
-constexpr int kKeysRow = 15, kButtonsRow = 16;
+constexpr int kKeysRow = 19, kButtonsRow = 20;
 // After the settings, only when plugins added options: opens their page.
 constexpr int kModRow = static_cast<int>(std::size(kSettings));
 
@@ -437,6 +442,10 @@ void Save() {
     g_cfg.shadow_size = g_edit.shadow_size;
     g_cfg.fov = g_edit.fov;
     g_cfg.camera_distance = g_edit.camera_distance;
+    g_cfg.camera_collision = g_edit.camera_collision;
+    g_cfg.vertical_look = g_edit.vertical_look;
+    g_cfg.vertical_speed = g_edit.vertical_speed;
+    g_cfg.vertical_invert = g_edit.vertical_invert;
     g_cfg.ui_proportions = g_edit.ui_proportions;
     g_cfg.ui_size = g_edit.ui_size;
     g_cfg.subtitles = g_edit.subtitles;

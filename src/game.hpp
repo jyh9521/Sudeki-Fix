@@ -112,7 +112,8 @@ constexpr size_t kDataTarget = 0x70;                 // position of the followed
 
 // Looking up and down: what the camera's input handler (0x4e85f0) stores.
 constexpr size_t kCameraInputZoom = 0x68;            // right stick or mouse, for the distance
-constexpr size_t kCameraInputPitch = 0x6c;           // the same for first person; above 0: up
+constexpr size_t kCameraInputPitch = 0x6c;           // the same for first person
+constexpr uintptr_t kInvertPitch = 0x7c2fe3;         // byte, the game's option; when set, up is negative there
 constexpr size_t kCameraInputReturn = 0x78;          // 1 while "camera behind the character" is held
 constexpr uintptr_t kStickDirectionReturn = 0x4e8d0f; // after the calls that turn the left stick
 constexpr uintptr_t kStickStoredReturn = 0x429282;    // into a direction, the second after a camera cut
@@ -231,6 +232,7 @@ constexpr Signature kCameraCollisionSignatures[] = {
 };
 
 constexpr Signature kCameraTiltSignatures[] = {
+    {0x4e86de, {0x80, 0x3d, 0xe3, 0x2f, 0x7c, 0x00, 0x00}, 7, 2},              // compares the option for inverting
     {0x4e871c, {0xd9, 0x56, 0x6c, 0x74, 0x0a}, 5, 0},                          // the input for first person
     {0x4e873b, {0xd9, 0x5e, 0x68, 0x84, 0xc0}, 5, 0},                          // the input for the distance
     {0x4e88aa, {0xd9, 0x5e, 0x78, 0xc6, 0x86, 0x06, 0x01}, 7, 0},              // the button for the return
