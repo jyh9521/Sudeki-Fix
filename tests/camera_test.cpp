@@ -104,15 +104,17 @@ static void __fastcall FakeUpdate(void*, void*, void*, void* data, float) {
     for (int i = 0; i < 3; ++i) g_seen[i] = place[i], place[i] = g_wanted[i];
     --At<uint32_t>(data, 4);
 }
-static bool g_hit;
-static float g_part;
-static float g_from[3], g_to[3];
+// Calls alternate: from the chest out, then from the camera's place back.
+static bool g_hit, g_back_hit;
+static float g_part, g_back_part;
+static float g_from[2][3], g_to[2][3];
 static int g_sweeps;
 static bool __stdcall FakeSweep(const float* to, const float* from, float* part) {
-    for (int i = 0; i < 3; ++i) g_to[i] = to[i], g_from[i] = from[i];
-    ++g_sweeps;
-    *part = g_hit ? g_part : 1;
-    return g_hit;
+    const int back = g_sweeps++ % 2;
+    for (int i = 0; i < 3; ++i) g_to[back][i] = to[i], g_from[back][i] = from[i];
+    const bool hit = back ? g_back_hit : g_hit;
+    *part = hit ? (back ? g_back_part : g_part) : 1;
+    return hit;
 }
 
 int wmain(int argc, wchar_t** argv) {
@@ -268,7 +270,8 @@ int wmain(int argc, wchar_t** argv) {
         const uint16_t before = changes();
         update(&table, camera, data, 1.0f / 60);
         CHECK(at(place, 10, 2.2, 12) && changes() == before + 1);
-        CHECK(at(g_from, 10, 1.2, 10) && at(g_to, 10, 3.2, 14) && g_sweeps == 1);
+        CHECK(at(g_from[0], 10, 1.2, 10) && at(g_to[0], 10, 3.2, 14) && g_sweeps == 2);
+        CHECK(at(g_from[1], 10, 3.2, 14) && at(g_to[1], 10, 1.2, 10));
         update(&table, camera, data, 1.0f / 60);  // the camera goes on from where it wanted to be
         CHECK(at(g_seen, 10, 3.2, 14) && at(place, 10, 2.2, 12));
 
@@ -294,6 +297,19 @@ int wmain(int argc, wchar_t** argv) {
         At<float>(data, 0x7c) = 0;  // no character yet
         update(&table, camera, data, 1.0f / 60);
         CHECK(place[1] == 3.2f && At<uint32_t>(data, 4) == 100);
+        At<float>(data, 0x7c) = 1;
+
+        // Dropped below a ledge: only the sweep from the camera's side hits.
+        g_hit = false, g_back_hit = true, g_back_part = 0.25f;
+        update(&table, camera, data, 1.0f / 60);
+        CHECK(at(place, 10, 2.7, 13));
+        g_back_part = 0.1f, g_hit = true, g_part = 0.5f;  // both: the hit nearer the chest
+        update(&table, camera, data, 1.0f / 60);
+        CHECK(at(place, 10, 2.2, 12));
+        g_hit = false, g_back_part = 0.9f;  // 0.45 from the chest: the character's own body
+        for (int i = 0; i < 20; ++i) update(&table, camera, data, 0.1f);
+        CHECK(place[1] == 3.2f && place[2] == 14);
+        g_back_hit = false;
     }
 
     if (g_failed) {
