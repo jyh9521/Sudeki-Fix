@@ -105,9 +105,17 @@ constexpr uintptr_t kFollowCameraUpdateCode[] = {0x47c190, 0x59daf0, 0x5a2f00, 0
 constexpr uintptr_t kCameraSweep = 0x4e8a90;         // eax = camera, stack: to, from, float* part; al: hit
 constexpr uintptr_t kReleaseCounted = 0x534540;      // edx = counted object no longer used
 constexpr size_t kCameraNode = 0x34;                 // the scene node that is drawn from
+constexpr size_t kNodeMatrix = 0x90;                 // its rows: right, up, forward, position
 constexpr size_t kNodePosition = 0xc0;               // last row of the node's matrix
 constexpr size_t kNodeChanges = 0x2c;                // word, counted up when the matrix changes
 constexpr size_t kDataTarget = 0x70;                 // position of the followed character
+
+// Looking up and down: what the camera's input handler (0x4e85f0) stores.
+constexpr size_t kCameraInputZoom = 0x68;            // right stick or mouse, for the distance
+constexpr size_t kCameraInputPitch = 0x6c;           // the same for first person; above 0: up
+constexpr size_t kCameraInputReturn = 0x78;          // 1 while "camera behind the character" is held
+constexpr uintptr_t kStickDirectionReturn = 0x4e8d0f; // after the calls that turn the left stick
+constexpr uintptr_t kStickStoredReturn = 0x429282;    // into a direction, the second after a camera cut
 
 // Window class the renderer creates (0x68d970).
 constexpr const char* kRenderWindowClass = "Render Window";
@@ -220,6 +228,18 @@ constexpr Signature kCameraCollisionSignatures[] = {
     {0x47c190, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8, 0x8b, 0x45}, 8, 0},
     {0x59daf0, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf0, 0x8b, 0x45}, 8, 0},
     {0x5a2f00, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf0, 0x8b, 0x45}, 8, 0},
+};
+
+constexpr Signature kCameraTiltSignatures[] = {
+    {0x4e871c, {0xd9, 0x56, 0x6c, 0x74, 0x0a}, 5, 0},                          // the input for first person
+    {0x4e873b, {0xd9, 0x5e, 0x68, 0x84, 0xc0}, 5, 0},                          // the input for the distance
+    {0x4e88aa, {0xd9, 0x5e, 0x78, 0xc6, 0x86, 0x06, 0x01}, 7, 0},              // the button for the return
+    {0x47cbc1, {0xd9, 0x42, 0x68, 0xd8, 0x88, 0xd8, 0x04, 0x00}, 8, 0},        // the distance reads its input
+    {0x59dd1d, {0xd9, 0x46, 0x68}, 3, 0},                                      // also in combat
+    {0x5346fd, {0x8d, 0xb8, 0x90, 0x00, 0x00, 0x00, 0xb9, 0x10}, 8, 0},        // sets the node's matrix
+    {0x55874b, {0xd9, 0x80, 0xb0, 0x00, 0x00, 0x00}, 6, 0},                    // its third row is the view
+    {0x4e8d09, {0xff, 0x15, 0xb4, 0xa2, 0x69, 0x00}, 6, 2},                    // call D3DXVec3TransformCoord
+    {0x42927c, {0xff, 0x15, 0xb4, 0xa2, 0x69, 0x00}, 6, 2},
 };
 
 }  // namespace sfx::game

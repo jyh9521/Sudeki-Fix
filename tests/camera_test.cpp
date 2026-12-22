@@ -3,6 +3,7 @@
 // Maps the game's image as data. The sets are made up; their values are read
 // back with the game's own routine, and a stand-in camera takes its set
 // through the game's own code.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -94,13 +95,16 @@ static float Follow(int fps) {
     }
     return place;
 }
-static bool Near(float a, double b) { return std::fabs(a - b) < 0.01; }
+static bool Near(double a, double b) { return std::fabs(a - b) < 0.01; }
 
 // Stand-ins for the game's update of a follow camera and for its sweep.
 static void* g_node;
 static float g_wanted[3], g_seen[3];
-static void __fastcall FakeUpdate(void*, void*, void*, void* data, float) {
+static float g_zoom_seen, g_view_seen[12];
+static void __fastcall FakeUpdate(void*, void*, void* camera, void* data, float) {
     float* place = &At<float>(g_node, 0xc0);
+    g_zoom_seen = At<float>(camera, 0x68);
+    memcpy(g_view_seen, &At<float>(g_node, 0x90), sizeof(g_view_seen));
     for (int i = 0; i < 3; ++i) g_seen[i] = place[i], place[i] = g_wanted[i];
     --At<uint32_t>(data, 4);
 }
@@ -113,6 +117,17 @@ static bool __stdcall FakeSweep(const float* to, const float* from, float* part)
     ++g_sweeps;
     *part = g_hit ? g_part : 1;
     return g_hit;
+}
+
+// The direction the left stick points to in the world (0x4e8cc0).
+static void StickDirection(void* camera, const float* stick, float* world) {
+    const uintptr_t fn = GameAddr(0x4e8cc0);
+    __asm {
+        push world
+        mov edx, stick
+        mov eax, camera
+        call fn
+    }
 }
 
 int wmain(int argc, wchar_t** argv) {
@@ -137,7 +152,7 @@ int wmain(int argc, wchar_t** argv) {
     CameraSet wide(&base, &base, {{4, 110.0f}, {0x1e, 5.5f}, {0x3d, 8.0f}});
 
     const float at30 = Follow(30), at60 = Follow(60), at240 = Follow(240);
-    InstallCamera();
+    InstallCamera(image);
     VirtualProtect(reinterpret_cast<void*>(GameAddr(game::kFollowCameraStepCode)), 16, PAGE_EXECUTE_READWRITE, &old);
     BYTE* code = reinterpret_cast<BYTE*>(GameAddr(game::kFollowCameraStepCode));
     code[0] = 0xE9;
@@ -278,6 +293,11 @@ int wmain(int argc, wchar_t** argv) {
         CHECK(at(place, chest[0], chest[1] + 2 * back, chest[2] + 4 * back));
         for (int i = 0; i < 10; ++i) update(&table, camera, data, 0.1f);
         CHECK(at(place, 10, 3.2, 14) && place[1] == 3.2f);
+        g_wanted[1] = 5.2f, g_wanted[2] = 18;  // nothing in the way: the game's own speed
+        update(&table, camera, data, 1.0f / 60);
+        CHECK(at(place, 10, 5.2, 18));
+        g_wanted[1] = 3.2f, g_wanted[2] = 14;
+        update(&table, camera, data, 1.0f / 60);
 
         g_hit = true, g_part = 0.05f;  // inside the character: left alone
         update(&table, camera, data, 1.0f / 60);
@@ -294,6 +314,109 @@ int wmain(int argc, wchar_t** argv) {
         At<float>(data, 0x7c) = 0;  // no character yet
         update(&table, camera, data, 1.0f / 60);
         CHECK(place[1] == 3.2f && At<uint32_t>(data, 4) == 100);
+        At<float>(data, 0x7c) = 1;
+
+        // Looking up and down, first through the game's own input handler:
+        // stick up or mouse forwards is a negative value, and its own option
+        // for inverting turns it round.
+        BYTE input_state[0x60] = {}, cam[0x200] = {};
+        At<void*>(reinterpret_cast<void*>(GameAddr(0x808d8c)), 0) = input_state;
+        memcpy(cam, camera, sizeof(camera));
+        At<void*>(cam, 0x38) = nullptr;
+        cam[0x107] = 1;
+        auto send = [&](float value) {
+            BYTE event[0x18] = {};
+            At<int>(event, 0) = 0x6a;
+            At<float>(event, 0xc) = value;
+            reinterpret_cast<void(__thiscall*)(void*, void*)>(GameAddr(0x4e85f0))(cam, event);
+        };
+        send(-0.5f);
+        const float up = At<float>(cam, 0x6c);
+        CHECK(up > 0 && At<float>(cam, 0x68) != 0);
+        At<BYTE>(reinterpret_cast<void*>(GameAddr(0x7c2fe3)), 0) = 1;
+        send(-0.5f);
+        CHECK(Near(At<float>(cam, 0x6c), -up));
+        At<BYTE>(reinterpret_cast<void*>(GameAddr(0x7c2fe3)), 0) = 0;
+
+        auto tilt = [&](float input, float zoom, int frames, float s) {
+            At<float>(cam, 0x68) = zoom, At<float>(cam, 0x6c) = input;
+            for (int i = 0; i < frames; ++i) update(&table, cam, data, s);
+        };
+        float* view = &At<float>(transform, 0x90);
+        const float level_view[12] = {-1, 0, 0, 0, 0, 0.8944272f, -0.4472136f, 0, 0, -0.4472136f, -0.8944272f, 0};
+        auto reset = [&] { memcpy(view, level_view, sizeof(level_view)); memcpy(place, g_wanted, sizeof(g_wanted)); };
+        auto dot = [&](int a, int b) { return view[a * 4] * view[b * 4] + view[a * 4 + 1] * view[b * 4 + 1] + view[a * 4 + 2] * view[b * 4 + 2]; };
+        auto height = [&] { return std::atan2(place[1] - chest[1], std::hypot(place[0] - chest[0], place[2] - chest[2])) * 180.0 / 3.14159265; };
+        auto same_view = [&](const float* v) { bool ok = true; for (int i = 0; i < 12; ++i) ok = ok && std::fabs(v[i] - level_view[i]) < 0.0001f; return ok; };
+        const double start = std::atan2(2.0, 4.0) * 180 / 3.14159265;  // 26.57
+        g_hit = false;
+        reset();
+        tilt(0, 0.7f, 60, 1.0f / 60);
+        CHECK(at(place, 10, 3.2, 14) && same_view(view) && g_zoom_seen == 0 && At<float>(cam, 0x68) == 0.7f);
+        tilt(-1, 0.7f, 20, 1.0f / 60);  // stick down: seen from higher up, 90 degrees per second
+        CHECK(std::fabs(height() - (start + 30)) < 0.05 && same_view(g_view_seen) && at(g_seen, 10, 3.2, 14));
+        CHECK(Near(dot(0, 0), 1) && Near(dot(1, 1), 1) && Near(dot(2, 2), 1) && Near(dot(0, 1), 0) && Near(dot(1, 2), 0) && Near(view[1], 0));
+        CHECK(Near(std::asin(-view[9]) * 180 / 3.14159265, start + 30) && Near(std::hypot(place[1] - chest[1], place[2] - chest[2]), 4.4721));
+        tilt(0, 0, 60, 1.0f / 60);  // stays
+        CHECK(std::fabs(height() - (start + 30)) < 0.05);
+
+        // The left stick keeps its directions, through the game's own code.
+        auto stick = [&](float x, float z) {
+            const float v[3] = {x, 0, z};
+            float out[3] = {};
+            StickDirection(cam, v, out);
+            return std::pair<float, float>(out[0], out[2]);
+        };
+        auto d = stick(0, 1);
+        CHECK(Near(d.first, 0) && Near(d.second, -1));
+        d = stick(0.6f, 0.6f);
+        CHECK(Near(d.first, -0.6) && Near(d.second, -0.6));
+
+        tilt(-1, 0, 200, 1.0f / 60);
+        CHECK(std::fabs(height() - 70) < 0.05);
+        tilt(1, 0, 10, 1.0f / 60);  // leaves the limit at once
+        CHECK(std::fabs(height() - 55) < 0.05);
+        tilt(1, 0, 400, 1.0f / 240);
+        CHECK(std::fabs(height() + 25) < 0.05);
+        g_hit = true, g_part = 0.5f;  // the ground is in the way: along the tilted line
+        tilt(0, 0, 1, 1.0f / 60);
+        CHECK(std::fabs(height() + 25) < 0.05 && Near(std::hypot(place[1] - chest[1], place[2] - chest[2]), 2.23607));
+        tilt(0, 0, 1, 1.0f / 60);
+        CHECK(at(g_seen, 10, 3.2, 14) && same_view(g_view_seen));
+        g_cfg.camera_collision = 0;  // nothing stops it, so it stays above the feet
+        tilt(0, 0, 1, 1.0f / 60);
+        CHECK(Near(place[1], 0.3));
+        g_cfg.camera_collision = 1;
+        g_hit = false;
+
+        // Another camera in between: taken up again softly, not in one jump.
+        tilt(-1, 0, 120, 1.0f / 60);
+        reset();
+        tilt(0, 0, 1, 1.0f / 60);
+        CHECK(std::fabs(height() - start) < 0.05);
+        double last = height(), step_max = 0;
+        for (int i = 0; i < 30; ++i) { tilt(0, 0, 1, 1.0f / 60); step_max = std::max(step_max, height() - last); last = height(); }
+        CHECK(std::fabs(height() - 70) < 0.05 && step_max < 3);
+
+        At<float>(cam, 0x78) = 1;  // camera behind the character
+        tilt(0, 0, 1, 1.0f / 60);
+        At<float>(cam, 0x78) = 0;
+        tilt(0, 0, 120, 1.0f / 60);
+        CHECK(at(place, 10, 3.2, 14) && same_view(view));
+
+        tilt(-1, 0, 20, 1.0f / 60);
+        g_wanted[1] = 1.7f, g_wanted[2] = 10;  // first person: untouched, also by the stick
+        reset();
+        tilt(1, 0, 5, 1.0f / 60);
+        CHECK(place[1] == 1.7f && place[2] == 10 && same_view(view));
+        g_wanted[1] = 3.2f, g_wanted[2] = 14;
+
+        g_cfg.vertical_look = 0;  // as in the original
+        reset();
+        tilt(-1, 0.7f, 30, 1.0f / 60);
+        CHECK(at(place, 10, 3.2, 14) && same_view(view) && g_zoom_seen == 0.7f && At<float>(cam, 0x68) == 0.7f);
+        CHECK(At<uint32_t>(data, 4) == 100);
+        g_cfg.vertical_look = 1;
     }
 
     if (g_failed) {

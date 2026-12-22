@@ -61,7 +61,7 @@ void Start(HMODULE self) {
     sfx::InstallMenu();
     sfx::InstallQuit(GetModuleHandleW(nullptr));
     sfx::InstallMainLoop(GetModuleHandleW(nullptr));
-    sfx::InstallCamera();
+    sfx::InstallCamera(GetModuleHandleW(nullptr));
     sfx::InstallSubtitles(GetModuleHandleW(nullptr));
 }
 

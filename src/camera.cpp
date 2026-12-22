@@ -1,4 +1,4 @@
-// Field of view and camera distance.
+// Field of view, camera distance, collision, and looking up and down.
 //
 // Everything the game's cameras do comes from camera.cfg: named sets of up to
 // 207 values, each set naming a parent for the values it leaves out. The sets
@@ -9,6 +9,8 @@
 // change the active cameras are given their sets once more, with the routine
 // the game uses for that.
 #include "camera.hpp"
+
+#include <intrin.h>
 
 #include <algorithm>
 #include <cmath>
@@ -144,11 +146,96 @@ void* g_update_code[std::size(game::kFollowCameras)];
 
 struct Kept {
     void* node = nullptr;
-    float chosen[3];  // where the camera wanted to be
-    float shown[3];   // where it was drawn
-    float distance;   // of the drawn place from the chest
+    float chosen[16];  // the matrix the camera gave its node
+    float shown[3];    // where it was drawn
+    float distance;    // of the drawn place from the chest
+    bool nearer;       // that place was in front of an obstacle
 };
 Kept g_kept;
+
+// Looking up and down. The game moves its follow cameras nearer and farther
+// with the right stick and the mouse, and has no way to tilt them. Here that
+// input is withheld from it and turns the finished view round the character's
+// chest instead: the drawn matrix is the game's own, tilted. As with the walls
+// the camera gets its own matrix back before the next frame, so everything the
+// game works out from it stays as it was.
+constexpr float kDegree = 3.14159265f / 180;
+constexpr float kTiltSpeed = 90 * kDegree;      // per second with the stick fully pushed
+constexpr float kLowest = -25 * kDegree;        // of the camera, seen from the chest
+constexpr float kHighest = 70 * kDegree;
+constexpr float kAboveFeet = 0.3f;              // lowest place when walls and floors do not stop the camera
+constexpr float kTiltFadeTime = 0.4f;           // seconds to take the tilt up again after another camera
+constexpr float kTiltReturnSpeed = 8.0f;        // per second, for "camera behind the character"
+
+bool g_tilt_ready;
+float g_tilt;         // chosen by the player, radians; above 0: seen from higher up
+float g_tilt_fade = 1;
+bool g_tilt_return;
+bool g_tilted;        // the node drawn last is tilted
+
+void Turn(float* v, const float* axis, float angle) {
+    const float c = std::cos(angle), s = std::sin(angle);
+    const float along = (axis[0] * v[0] + axis[1] * v[1] + axis[2] * v[2]) * (1 - c);
+    const float x = v[0], y = v[1], z = v[2];
+    v[0] = x * c + (axis[1] * z - axis[2] * y) * s + axis[0] * along;
+    v[1] = y * c + (axis[2] * x - axis[0] * z) * s + axis[1] * along;
+    v[2] = z * c + (axis[0] * y - axis[1] * x) * s + axis[2] * along;
+}
+
+// Takes this frame's input and tilts the node's matrix; way goes from the
+// chest to the camera. Returns whether anything was turned.
+bool Tilt(void* camera, float* matrix, float* way, float length, float seconds, bool same) {
+    const float flat = std::sqrt(way[0] * way[0] + way[2] * way[2]);
+    float* forward = matrix + 8;
+    const float level = std::sqrt(forward[0] * forward[0] + forward[2] * forward[2]);
+    if (flat < 0.01f || level < 0.01f) return false;
+    seconds = std::min(std::max(seconds, 0.0f), 0.1f);
+    const float height = std::atan2(way[1], flat);
+    const float lowest = g_cfg.camera_collision ? kLowest : std::max(kLowest, -std::asin(std::min((kChest - kAboveFeet) / length, 1.0f)));
+    const float least = std::min(lowest - height, 0.0f), most = std::max(kHighest - height, 0.0f);
+
+    // Above 0: up. The game has applied its sensitivity and its own setting
+    // for an inverted axis; first person uses the same value.
+    const float input = At<float>(camera, game::kCameraInputPitch);
+    if (At<float>(camera, game::kCameraInputReturn) > 0.5f) g_tilt_return = true;
+    if (input != 0) {
+        const float speed = std::min(std::max(g_cfg.vertical_speed, 10), 500) / 100.0f;
+        g_tilt = std::min(std::max(g_tilt, least), most) - input * speed * kTiltSpeed * seconds;
+        g_tilt = std::min(std::max(g_tilt, least), most);
+        g_tilt_return = false;
+    } else if (g_tilt_return) {
+        g_tilt *= std::exp(-kTiltReturnSpeed * seconds);
+        if (std::fabs(g_tilt) < 0.001f) g_tilt = 0, g_tilt_return = false;
+    }
+    g_tilt_fade = same ? std::min(g_tilt_fade + seconds / kTiltFadeTime, 1.0f) : 0.0f;
+    const float angle = std::min(std::max(g_tilt, least), most) * g_tilt_fade * g_tilt_fade * (3 - 2 * g_tilt_fade);
+    if (angle == 0) return false;
+    const float axis[3] = {forward[2] / level, 0, -forward[0] / level};  // to the right, level: the horizon stays straight
+    for (int row = 0; row < 3; ++row) Turn(matrix + row * 4, axis, angle);
+    Turn(way, axis, angle);
+    return true;
+}
+
+// The game turns the left stick into a direction with the camera's matrix,
+// drops the height and makes it length 1. Seen from high up that would leave
+// little of "forwards" and bend every diagonal sideways, so while the view is
+// tilted those two calls get the direction from the level view.
+using TransformCoord_t = float*(WINAPI*)(float*, const float*, const float*);
+TransformCoord_t o_TransformCoord;
+float* WINAPI My_TransformCoord(float* out, const float* v, const float* m) {
+    const uintptr_t caller = reinterpret_cast<uintptr_t>(_ReturnAddress());
+    if (g_tilted && (caller == GameAddr(game::kStickDirectionReturn) || caller == GameAddr(game::kStickStoredReturn))) {
+        const float level = std::sqrt(m[8] * m[8] + m[10] * m[10]);
+        if (level > 0.01f) {
+            const float x = m[8] / level, z = m[10] / level, right = v[0], ahead = v[2];
+            out[0] = right * z + ahead * x;
+            out[1] = 0;
+            out[2] = ahead * z - right * x;
+            return out;
+        }
+    }
+    return o_TransformCoord(out, v, m);
+}
 
 bool Sweep(void* camera, const float* from, const float* to, float* part) {
     const uintptr_t sweep = GameAddr(game::kCameraSweep);
@@ -173,31 +260,45 @@ void Release(void* counted) {
     }
 }
 
-void KeepOut(void* camera, void* data, float seconds) {
+// Changes where the camera is drawn from: tilted as the player wants, and in
+// front of walls and floors.
+void Place(void* camera, void* data, float seconds) {
     void* node = At<void*>(camera, game::kCameraNode);
+    float* matrix = &At<float>(node, game::kNodeMatrix);
     float* place = &At<float>(node, game::kNodePosition);
     const float* feet = &At<float>(data, game::kDataTarget);
     const float chest[3] = {feet[0], feet[1] + kChest, feet[2]};
-    const float way[3] = {place[0] - chest[0], place[1] - chest[1], place[2] - chest[2]};
+    float way[3] = {place[0] - chest[0], place[1] - chest[1], place[2] - chest[2]};
     const float length = std::sqrt(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
     const bool same = g_kept.node == node;
     g_kept.node = nullptr;
+    g_tilted = false;
     // The character's matrix (last value 1) has to be there. Too close is
     // first person, too far is not following the character.
     if (At<float>(data, game::kDataTarget + 0xc) != 1.0f || !(length > 1.0f && length < 60.0f)) return;
-    float part = 1;
-    float free = length;
-    if (Sweep(camera, chest, place, &part) && part >= 0 && part < 1 && part * length >= kNearest) free = part * length;
-    float shown = free;
-    if (same && seconds > 0) shown = std::min(free, g_kept.distance + kBackSpeed * std::min(seconds, 0.1f));
-    if (shown >= length - 0.001f) return;
-    g_kept.node = node;
-    g_kept.distance = shown;
-    for (int i = 0; i < 3; ++i) {
-        g_kept.chosen[i] = place[i];
-        place[i] = g_kept.shown[i] = chest[i] + way[i] * (shown / length);
+    float chosen[16];
+    std::copy(matrix, matrix + 16, chosen);
+    if (g_tilt_ready && g_cfg.vertical_look) g_tilted = Tilt(camera, matrix, way, length, seconds, same);
+    const float wanted[3] = {chest[0] + way[0], chest[1] + way[1], chest[2] + way[2]};
+    float shown = length;
+    if (g_cfg.camera_collision) {
+        float part = 1;
+        float free = length;
+        if (Sweep(camera, chest, g_tilted ? wanted : place, &part) && part >= 0 && part < 1 && part * length >= kNearest) free = part * length;
+        shown = free;
+        if (same && g_kept.nearer && seconds > 0) shown = std::min(free, g_kept.distance + kBackSpeed * std::min(seconds, 0.1f));
     }
-    ++At<uint16_t>(node, game::kNodeChanges);
+    const bool nearer = shown < length - 0.001f;
+    if (nearer || g_tilted) {
+        for (int i = 0; i < 3; ++i) place[i] = nearer ? chest[i] + way[i] * (shown / length) : wanted[i];
+        ++At<uint16_t>(node, game::kNodeChanges);
+    }
+    // Also kept when nothing was changed: it tells that the camera goes on.
+    g_kept.node = node;
+    g_kept.distance = nearer ? shown : length;
+    g_kept.nearer = nearer;
+    std::copy(chosen, chosen + 16, g_kept.chosen);
+    std::copy(place, place + 3, g_kept.shown);
 }
 
 using UpdateFn = void(__thiscall*)(void*, void*, void*, float);
@@ -212,17 +313,22 @@ void __fastcall My_FollowCameraUpdate(void* self, void*, void* camera, void* dat
     if (node && g_kept.node == node) {
         float* place = &At<float>(node, game::kNodePosition);
         if (place[0] == g_kept.shown[0] && place[1] == g_kept.shown[1] && place[2] == g_kept.shown[2]) {
-            for (int i = 0; i < 3; ++i) place[i] = g_kept.chosen[i];
+            std::copy(g_kept.chosen, g_kept.chosen + 16, &At<float>(node, game::kNodeMatrix));
         } else {
             g_kept.node = nullptr;
         }
     }
     if (data) ++At<uint32_t>(data, 4);  // the call gives up the reference passed to it
+    const bool tilts = camera && g_tilt_ready && g_cfg.vertical_look;
+    float zoom = 0;
+    if (tilts) std::swap(zoom, At<float>(camera, game::kCameraInputZoom));
     update(self, camera, data, seconds);
-    if (node && data && g_cfg.camera_collision && At<void*>(camera, game::kCameraNode) == node) {
-        KeepOut(camera, data, seconds);
+    if (tilts) At<float>(camera, game::kCameraInputZoom) = zoom;  // only changes are reported, so the value has to stay
+    if (node && data && (g_cfg.camera_collision || tilts) && At<void*>(camera, game::kCameraNode) == node) {
+        Place(camera, data, seconds);
     } else if (g_kept.node == node) {
         g_kept.node = nullptr;
+        g_tilted = false;
     }
     Release(data);
 }
@@ -279,7 +385,7 @@ void UpdateCamera() {
     }
 }
 
-void InstallCamera() {
+void InstallCamera(HMODULE game) {
     g_ready = CheckCameraCode();
     if (CheckCameraSpringCode()) {
         for (uintptr_t table : game::kFollowCameras) {
@@ -298,6 +404,11 @@ void InstallCamera() {
             g_update_code[i] = *slot;
             HookVtable(&object, game::kFollowCameraUpdate, reinterpret_cast<void*>(&My_FollowCameraUpdate));
             ++hooked;
+        }
+        if (hooked && CheckCameraTiltCode()) {
+            o_TransformCoord = reinterpret_cast<TransformCoord_t>(HookImport(game, "d3dx9_30.dll", "D3DXVec3TransformCoord", reinterpret_cast<void*>(&My_TransformCoord)));
+            g_tilt_ready = o_TransformCoord != nullptr;
+            Log("camera: looking up and down %s", !g_tilt_ready ? "not available" : g_cfg.vertical_look ? "on" : "off");
         }
         Log("camera: %d follow cameras kept out of walls and floors (%s)", hooked, g_cfg.camera_collision ? "on" : "off");
     }
