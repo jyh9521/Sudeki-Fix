@@ -43,6 +43,10 @@ if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro /DUNICODE /D_UNICODE "$root\tests\mods_test.cpp" "$root\src\mods.cpp" "$root\src\modapi.cpp" "$root\src\screentext.cpp" "$root\src\util.cpp" "$root\src\input.cpp" /Fo"$output\test\\" /link /OUT:"$output\mods_test.exe" /INCREMENTAL:NO /Brepro user32.lib gdi32.lib d3d9.lib shell32.lib
 if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /LD /utf-8 /Brepro /I"$root\include" "$root\examples\clock_plugin\clock_plugin.cpp" /Fo"$output\test\\" /link /OUT:"$output\clock_plugin.dll" /INCREMENTAL:NO /Brepro user32.lib
+if errorlevel 1 exit /b 1
+cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /LD /utf-8 /Brepro /I"$root\include" "$root\mods\ComboAssist\combo_assist.cpp" /Fo"$output\test\\" /link /OUT:"$output\combo_assist.dll" /INCREMENTAL:NO /Brepro
+if errorlevel 1 exit /b 1
+cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro /I"$root\include" "$root\tests\combo_test.cpp" /Fo"$output\test\\" /link /OUT:"$output\combo_test.exe" /INCREMENTAL:NO /Brepro
 exit /b %errorlevel%
 "@
 [IO.File]::WriteAllText((Join-Path $output 'compile.cmd'), $build, [Text.Encoding]::ASCII)

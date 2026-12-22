@@ -65,7 +65,17 @@ SudekiFix\mods\
 - [资源格式](docs/FORMATS.md)：封包里各类条目、物品 / 怪物 / 角色数值所在
 - [插件接口](docs/PLUGINS.md)：[include/sudekifix_api.h](include/sudekifix_api.h)，第 2 版加了特征扫描、写内存、按键回调、屏幕文字和设置页选项，示例在 [examples/clock_plugin](examples/clock_plugin/)
 
-简体中文汉化就是这样一个模组：[Sudeki-CN](https://github.com/jyh9521/Sudeki-CN)。
+### 连招辅助（Combo Assist）
+
+单独的模组，让连招的按键判定更宽松，不改伤害、招式和出招速度：
+
+- 连招按键稍早一点也算按准（默认 150 毫秒以内）。原版会把它当成乱按，第三下变成失败招式。快速乱按仍然失败。
+- 按键提示只在按键真正有效时闪光。
+- 终结技、翻滚、受击快结束时按下的攻击不会丢，动作结束后立即出招。
+
+需要 SudekiFix 0.10.1 以上。把 `tools/package-combo.ps1` 生成的 `ComboAssist-<版本>.zip` 解压到游戏目录。三项都能在 OPTIONS → Sudeki-Fix Options → Mod Options 里单独调整，`SudekiFix\mods\ComboAssist\mod.ini` 里 `Enabled=0` 关闭整个模组。原理见 [docs/COMBOS.md](docs/COMBOS.md)。
+
+简体中文汉化也是一个模组：[Sudeki-CN](https://github.com/jyh9521/Sudeki-CN)。
 
 ## 字幕文件
 
@@ -89,10 +99,12 @@ build\render_test.exe "<游戏目录>\SUDEKI.exe"                 # 离线检查
 build\mainloop_test.exe "<游戏目录>\SUDEKI.exe"               # 离线检查主循环
 build\camera_test.exe "<游戏目录>\SUDEKI.exe"                 # 离线检查视野、镜头距离、高帧率修复和防穿模
 build\subtitles_test.exe "<游戏目录>\SUDEKI.exe"              # 离线检查字幕
+build\combo_test.exe "<游戏目录>\SUDEKI.exe"                  # 离线检查连招辅助模组
 build\baf_test.exe "<游戏目录>"                               # 离线检查封包读写：原版封包重建逐字节一致
 build\mods_test.exe                                          # 离线检查模组加载、条目覆盖和缓存
 python tools\sudeki-modtool\tests\test_modtool.py "<游戏目录>" # 离线检查模组工具
 powershell -ExecutionPolicy Bypass -File tools/package.ps1   # dist\SudekiFix-<版本>.zip
+powershell -ExecutionPolicy Bypass -File tools/package-combo.ps1   # dist\ComboAssist-<版本>.zip
 ```
 
 ## 兼容性
