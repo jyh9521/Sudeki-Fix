@@ -64,7 +64,7 @@ struct Wait {
     ULONGLONG seen;
     // 只写日志用 / for the log only
     float most_left, most_right, angle;
-    bool controller, first_person, held;
+    bool controller, first_person, held, area;
 } g_wait;
 bool g_separate;       // 本帧左摇杆不转向 / the left stick does not turn in this update
 float g_left[2];
@@ -211,6 +211,64 @@ void __fastcall OnEvent(void* listener, void*, void* event) {
     g_event(listener, copy);
 }
 
+// 地面上的范围特效。模型动画只播一次（75 或 85 帧，每秒 24 帧），播完特效就被删除
+// （0x5319b0），原版两秒就放出，等不到那时候。等待更久时让动画停在中段；不再等待就
+// 接着播，由脚本或游戏照常收掉。
+// The area shown on the ground. Its animation plays once (75 or 85 frames, 24 a
+// second) and then the effect is removed (0x5319b0); the original never waits that
+// long. A longer wait holds the animation in its middle. After the wait it goes on,
+// and the script or the game removes the effect as always.
+enum { kEffects = 0x10, kEffectCount = 0x80, kEffectHandle = 0x3e1, kEffectModel = 0x280 };
+constexpr float kHoldArea = 0.6f;  // 淡出在最后一成多 / the fade is in the last eighth
+struct { void* entity; void* caster; unsigned handle; } g_area;
+void* g_play_area;  // 0x430810: eax = kind, ecx, stack: caster; ret 4
+
+void __cdecl OnArea(void** caster, unsigned handle) {
+    void* effects = *static_cast<void**>(Va(0x808d48));
+    g_area = {};
+    if (!caster || !effects || handle >= kEffectCount) return;
+    g_area.entity = At<void*>(effects, kEffects + handle * 8);
+    g_area.caster = *caster;
+    g_area.handle = handle;
+}
+
+__declspec(naked) void AreaStub() {
+    __asm {
+        push dword ptr [esp + 4]
+        call g_play_area
+        push eax
+        push eax
+        push dword ptr [esp + 12]
+        call OnArea
+        add esp, 8
+        pop eax
+        ret 4
+    }
+}
+
+void HoldArea(void* caster) {
+    void* effects = *static_cast<void**>(Va(0x808d48));
+    if (!g_area.entity || g_area.caster != caster || !effects) return;
+    // 已经收掉，位置可能给了别的特效 / removed, its place may belong to another effect
+    if (At<void*>(effects, kEffects + g_area.handle * 8) != g_area.entity || At<BYTE>(g_area.entity, kEffectHandle) != g_area.handle) {
+        g_area = {};
+        return;
+    }
+    void* object = At<void*>(g_area.entity, kEffectModel);
+    if (object) object = At<void*>(object, 0x44);
+    if (object) object = At<void*>(object, 0xb4);
+    if (object) object = At<void*>(object, 0x10);
+    if (!object || At<void*>(object, 0) != Va(0x6df8ec) || !At<void*>(object, 0x98)) return;  // cAnimObjectRenderer
+    BYTE* track = At<BYTE*>(At<void*>(object, 0x98), 0);
+    BYTE* clips = At<BYTE*>(At<void*>(object, 8), 0x20);
+    if (!track || !clips) return;
+    const float length = At<float>(At<void*>(clips, At<WORD>(track, 0) * 0x1c), 4);
+    if (!(length > 0)) return;
+    g_wait.area = true;
+    if (At<float>(track, 8) <= length * kHoldArea) return;
+    static_cast<void(__thiscall***)(void*, int, int, float, int)>(object)[0][0x10c / 4](object, 0, 0, length * kHoldArea, 0);
+}
+
 const char* Character(void* entity) {
     void* name = entity ? At<void*>(entity, kName) : nullptr;
     const char* text = name ? At<const char*>(name, 4) : nullptr;
@@ -228,9 +286,10 @@ void LogEnd(void* pad) {
     if (!g_wait.entity) return;
     const char* how = g_wait.released ? "attack button" : g_wait.held && g_wait.waited >= g_limit ? "time limit" :
                       At<float>(pad, kTimeLeft) > 0 ? "left the skill" : "ended by the game";
-    g_api->log("skill aim: over after %.1f s, %s; controller %s, left stick up to %.2f, right stick up to %.2f, turned %.0f degrees%s%s",
+    g_api->log("skill aim: over after %.1f s, %s; controller %s, left stick up to %.2f, right stick up to %.2f, turned %.0f degrees%s%s%s",
                g_wait.waited, how, g_wait.controller ? "read" : "not read", g_wait.most_left, g_wait.most_right, g_wait.angle * 180 / kPi,
-               g_wait.moved ? ", moved" : "", g_wait.first_person ? ", first person or strafing" : "");
+               g_wait.moved ? ", moved" : "", g_wait.first_person ? ", first person or strafing" : "",
+               g_wait.held && !g_wait.area ? ", target area not found" : "");
     g_wait.entity = nullptr;
 }
 // 倒计时在走，但不归本模组管 / the timer runs, but not for a skill with a direction
@@ -274,6 +333,7 @@ void __fastcall OnUpdate(void* pad, void*, void* state) {
             left_time = g_wait.full + At<float>(state, 0xc);
             g_wait.held = true;
         }
+        if (!g_wait.released) HoldArea(entity);
     }
 
     g_attack = false;
@@ -441,6 +501,26 @@ bool Install() {
     return true;
 }
 
+// 单独安装：这里不符只影响范围显示的时间 / on its own: a conflict here only affects how long the area is shown
+void InstallArea() {
+    const unsigned calls[] = {0x4308ad, 0x4308d0, 0x4308f0, 0x430910};  // 直线、扇形、轨道、圆形 / line, cone, rail, circle
+    bool ok = Is(0x4308a0, {0x8b, 0x44, 0x24, 0x04, 0x8b, 0x0d});
+    for (unsigned at : calls) ok &= IsCall(at, 0x430810);
+    ok &= Is(0x531a71, {0x8b, 0x83, 0x78, 0x02, 0, 0, 0x8b, 0x40, 0x44});      // 模型 / the model
+    ok &= Is(0x531aae, {0xa8, 0x01, 0x74, 0x26, 0xa8, 0x40});                  // 播完 / at the end
+    ok &= Is(0x419396, {0x8b, 0x44, 0xfe, 0x10});                              // 特效表 / the effects
+    ok &= Is(0x4193ae + 5, {0x80, 0xa5, 0xe0, 0x03, 0, 0, 0xfe});
+    ok &= Is(0x621e05, {0x8b, 0x47, 0x08, 0x8b, 0x40, 0x20, 0x8b, 0x14, 0x90, 0xd9, 0x42, 0x04});  // 长度 / length
+    ok &= Expect(At<void*>(Va(0x6df8ec), 0x10c) == Va(0x623180), 0x6df9f8);
+    g_play_area = Va(0x430810);
+    for (unsigned at : calls) {
+        if (!ok) break;
+        const int to = reinterpret_cast<int>(&AreaStub) - reinterpret_cast<int>(Va(at + 5));
+        ok = g_api->write_memory(static_cast<BYTE*>(Va(at)) + 1, &to, 4);  // 少改一处也无害 / harmless if one is missing
+    }
+    if (!ok) g_api->log("skill aim: the target area will vanish after about 3 seconds of waiting");
+}
+
 void __cdecl OnOption(int value, void* user) { *static_cast<int*>(user) = value; }
 
 // 汉化模组带中文字体；字间空格供游戏换行 / the Chinese mod brings the font; the game wraps at spaces
@@ -494,9 +574,10 @@ extern "C" __declspec(dllexport) BOOL __cdecl SudekiFixModInit(const SudekiFixAp
         api->log("skill aim: OFF, nothing changed. Another mod or SudekiFix 0.14.0/0.14.1 changed the code named above");
         return FALSE;
     }
+    InstallArea();
     g_chinese = Chinese();
     AddOptions();
     api->add_frame_callback(&OnFrame, nullptr);
-    api->log("skill aim 1.1: ready, right stick %d, release by button %d, at most %d s", g_aim, g_manual, g_limit);
+    api->log("skill aim 1.2: ready, right stick %d, release by button %d, at most %d s", g_aim, g_manual, g_limit);
     return TRUE;
 }

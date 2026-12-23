@@ -1,6 +1,6 @@
 # Package the Skill Aim mod into dist\SkillAim-<version>.zip (extract into the game folder).
 # Run tools\build.ps1 first.
-param([string]$Version = "1.1")
+param([string]$Version = "1.2")
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $stage = Join-Path $root 'build\package-mods\SkillAim'

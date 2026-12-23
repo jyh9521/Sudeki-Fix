@@ -135,6 +135,66 @@ static __declspec(naked) void DeliverStub() {                                   
 static float g_yaw, g_zoom, g_pitch;
 static void __fastcall Camera(void*, void*, void* camera, void*, float) { g_yaw = At<float>(camera, kYaw), g_zoom = At<float>(camera, kZoom), g_pitch = At<float>(camera, kPitch); }
 
+// The effect that shows the target area: made up around the game's own animation
+// time (0x621d70), its update that removes it at the end (0x5319b0) and the
+// table of effects (0x419380).
+static BYTE g_effects[0x500], g_effect[0x400], g_model[0x200], g_part[0x200], g_shown[0x40], g_object[0x100], g_data[0x40], g_header[0x20], g_track[0x18], g_layer[0x24], g_clips[0x40], g_clip[0x10];
+static int g_kind, g_removed;
+static unsigned g_next = 5;
+static void __cdecl Play(int) {
+    g_effect[0x3e0] = 5, g_effect[0x3e1] = static_cast<BYTE>(g_next);
+    At<void*>(g_effects, 0x10 + g_next * 8) = g_effect, g_effects[0x14 + g_next * 8] = 1;
+    memset(g_track, 0, sizeof(g_track));
+    At<WORD>(g_track, 0) = 1, At<WORD>(g_track, 2) = 1, At<float>(g_track, 4) = 24;
+    At<float>(g_clip, 4) = g_kind == 1 || g_kind == 3 ? 85.0f : 75.0f;
+}
+static __declspec(naked) void PlayStub() {                                        // 0x418e70
+    __asm { pushad } __asm { push 0 } __asm { call Play } __asm { add esp, 4 } __asm { popad } __asm { mov eax, g_next } __asm { ret 0x28 }
+}
+static void __cdecl Remove(void* effect) {                                        // 0x531df0
+    const unsigned handle = At<BYTE>(effect, 0x3e1);
+    if (handle != 0xff) At<void*>(g_effects, 0x10 + handle * 8) = nullptr, g_effects[0x14 + handle * 8] = 0;
+    At<BYTE>(effect, 0x3e0) &= ~1;
+    ++g_removed;
+}
+static __declspec(naked) void RemoveStub() { __asm { pushad } __asm { push [esp + 36] } __asm { call Remove } __asm { add esp, 4 } __asm { popad } __asm { ret 4 } }
+static void __cdecl Advance(float seconds) {
+    void* fn = Va(0x621d70);
+    __asm {
+        push edi
+        push ebx
+        push seconds
+        lea edi, g_object
+        call fn
+        pop ebx
+        pop edi
+    }
+}
+static void __fastcall ModelUpdate(void*, void*, void* state) { Advance(At<float>(state, 0xc)); }
+static int __fastcall ModelLayers(void*, void*) { return 1; }
+static void* g_model_table[0x20];
+static void SetUpEffect() {
+    *static_cast<void**>(Va(0x808d48)) = g_effects;
+    g_model_table[0x3c / 4] = reinterpret_cast<void*>(&ModelLayers), g_model_table[0x40 / 4] = reinterpret_cast<void*>(&ModelUpdate);
+    At<int>(g_effect, 8 + 0x330) = 1;
+    At<void*>(g_effect, 0x270) = g_model_table;
+    At<void*>(g_effect, 0x280) = g_model;
+    At<void*>(g_model, 0x44) = g_part;
+    At<void*>(g_part, 0xb4) = g_shown;
+    At<void*>(g_shown, 0x10) = g_object;
+    At<void*>(g_object, 0) = Va(0x6df8ec);
+    At<void*>(g_object, 8) = g_data;
+    At<void*>(g_object, 0x98) = g_layer;
+    At<int>(g_object, 0xa0) = 1;
+    At<void*>(g_layer, 0) = g_track;
+    At<void*>(g_data, 0x1c) = g_header, At<void*>(g_data, 0x20) = g_clips;
+    At<int>(g_header, 0xc) = 1;
+    At<void*>(g_clips, 0x1c) = g_clip;
+    Jump(0x418e70, &PlayStub);
+    Jump(0x531df0, &RemoveStub);
+}
+static bool Shown() { return g_effect[0x3e0] & 1; }
+
 int wmain(int argc, wchar_t** argv) {
     HMODULE image = argc < 2 ? nullptr : LoadLibraryExW(argv[1], nullptr, DONT_RESOLVE_DLL_REFERENCES);
     if (!image) { printf("usage: skillaim_test <SUDEKI.exe>\n"); return 2; }
@@ -160,7 +220,8 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(Logged("game code at 006C9F60") && Logged("skill aim: OFF"));
     Put(0x6c9f60, update_code);
     for (unsigned table : kCameras) Put(table + 12, &Camera);
-    CHECK(SudekiFixModInit(&api) && g_options == 2 && g_frame && *update_slot == &OnUpdate && Logged("skill aim 1.1: ready"));
+    CHECK(!Logged("vanish"));
+    CHECK(SudekiFixModInit(&api) && g_options == 2 && g_frame && *update_slot == &OnUpdate && Logged("skill aim 1.2: ready"));
     if (others) CHECK(LoadOther(L"walk_speed.dll"));
 
     DWORD old;
@@ -429,6 +490,97 @@ int wmain(int argc, wchar_t** argv) {
         begin(0);
         CHECK(std::abs(until_over(500) - 120) <= 1);
     }
+
+    // The area on the ground stays while the skill waits, and is removed as always.
+    SetUpEffect();
+    void* caster = g_entity;
+    const unsigned plays[] = {0x4308a0, 0x4308c0, 0x4308e0, 0x430900};
+    auto play = [&] {
+        g_removed = 0;
+        const unsigned handle = reinterpret_cast<unsigned(__cdecl*)(void*)>(Va(plays[g_kind]))(&caster);
+        CHECK(handle == g_next && Shown());
+        return handle;
+    };
+    auto both = [&] {                                               // the controls, then the effects
+        frame();
+        if (Shown()) reinterpret_cast<void(__thiscall*)(void*, void*)>(Va(0x5319b0))(g_effect + 8, state);
+    };
+    auto shown_for = [&](int most) { int n = 0; while (Shown() && n < most) both(), ++n; return n; };
+    auto release = [&](unsigned handle) { reinterpret_cast<void(__thiscall*)(void*, unsigned)>(Va(0x419380))(g_effects, handle); };
+    for (int fps : {30, 60, 240}) for (g_kind = 0; g_kind < 4; ++g_kind) {
+        dt = 1.0f / fps;
+        const int life = static_cast<int>((g_kind & 1 ? 85 : 75) / 24.0f * fps);
+        g_manual = 1;
+        g_aim = g_kind % 3;
+        begin(0);
+        unsigned handle = play();
+        const int wait = (g_limit + 1) * fps;                       // also in the original two seconds at the end
+        CHECK(shown_for(wait) == wait && time_left > 0 && At<float>(g_track, 8) < 0.65f * At<float>(g_clip, 4));
+        press(0x2c);
+        begin(0);
+        handle = play();
+        shown_for(10 * fps);
+        press(0x2c);
+        frame(), frame();
+        CHECK(time_left == 0 && Shown());
+        release(handle);                                            // the script
+        CHECK(!Shown() && g_removed == 1 && !At<void*>(g_effects, 0x10 + handle * 8) && !g_effects[0x14 + handle * 8]);
+        // The original look for its two seconds.
+        begin(0);
+        handle = play();
+        for (int i = 0; i < fps * 3 / 2; ++i) both();
+        CHECK(std::fabs(At<float>(g_track, 8) - 36) < 0.1);
+        release(handle);
+        // Nobody removes it after an interruption: it ends by itself.
+        begin(0);
+        play();
+        shown_for(10 * fps);
+        CHECK(Shown());
+        skill[0x6c] = 0;
+        const int rest = shown_for(10 * fps);
+        CHECK(rest > fps && rest < life && g_removed == 1);
+        skill[0x6c] = 1;
+        // As in the original: automatic, another character's area.
+        g_manual = 0;
+        begin(0);
+        play();
+        CHECK(std::abs(shown_for(10 * fps) - life) <= 1 && g_removed == 1);
+        g_manual = 1;
+        begin(0);
+        caster = body;
+        play();
+        CHECK(std::abs(shown_for(10 * fps) - life) <= 1);
+        caster = g_entity;
+        // Its place went to another effect: not touched.
+        begin(0);
+        handle = play();
+        both();
+        g_effect[0x3e1] = 0x7f;
+        CHECK(std::abs(1 + shown_for(10 * fps) - life) <= 1);
+        // The model is not there yet.
+        begin(0);
+        play();
+        At<void*>(g_model, 0x44) = nullptr;
+        frame();
+        At<void*>(g_model, 0x44) = g_part;
+        CHECK(shown_for(10 * fps) == 10 * fps);
+        g_next = (g_next + 37) % 0x7f;
+    }
+    g_kind = 0;
+    dt = 1.0f / 60;
+    g_queue.clear();
+    begin(0);
+    g_area = {};
+    g_log.clear();
+    until_over(60);
+    skill[0x6c] = 0, frame(), skill[0x6c] = 1;
+    CHECK(Logged("target area not found"));                         // nothing played
+    begin(0);
+    play();
+    g_log.clear();
+    until_over(60);
+    skill[0x6c] = 0, frame(), skill[0x6c] = 1;
+    CHECK(Logged("left the skill") && !Logged("target area not found"));
 
     // The camera rests while the right stick aims, until the stick is let go.
     g_aim = kPoint;
