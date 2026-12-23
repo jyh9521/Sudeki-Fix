@@ -1,19 +1,18 @@
 // Aiming skills with the right stick.
 //
 // Some skills show a cone, a line or a circle on the ground for a while, and
-// the left stick turns the character until the skill is let loose. Here the
-// right stick does that too: while such a skill waits, the game's own update
-// of the controls is given the right stick's direction in place of the left
-// stick's, so the direction, the speed of turning and everything after it
-// stay the game's. The value passed on is tiny, because its size is only the
-// walking speed: the character turns on the spot.
+// the left stick walks and turns the character until the skill is let loose.
+// Here the right stick, held to the left or right, keeps turning the
+// character on the spot meanwhile. The game's own update of the controls is
+// run as if the left stick was let go, so the character stands still; then it
+// is turned with the game's own routine, in the way the game itself turns it
+// while it strafes.
 //
 // Only an entry of the class's virtual table is replaced, no game code.
 #include "skillaim.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 
 #include "game.hpp"
 #include "padicons.hpp"
@@ -27,8 +26,7 @@ template <typename T>
 T& Global(uintptr_t va) { return *reinterpret_cast<T*>(GameAddr(va)); }
 
 constexpr float kTouched = 0.24f;  // the game's dead zone, for each axis
-constexpr float kSteers = 0.5f;    // a stick springing back must not turn the character round
-constexpr float kPush = 0.01f;     // the game ignores 0.001 and less
+constexpr float kTurnSpeed = 270 * 3.14159265f / 180;  // per second, fully pushed; aiming lasts about two seconds
 
 // The skills whose scripts wait for a direction, by the number in the
 // script's name. The others also run that timer, but have nothing to aim.
@@ -84,31 +82,50 @@ bool Aiming(void* pad) {
     return AimedSkill(entity);
 }
 
+// Turns the character by an angle, clockwise from above when it is above 0.
+void Turn(void* entity, float angle) {
+    void* turning = At<void*>(entity, game::kEntityTurning);
+    void* node = At<void*>(entity, game::kEntityNode);
+    void* targeter = At<void*>(entity, game::kEntityTargeter);
+    if (!turning || !node) return;
+    const float* facing = &At<float>(node, game::kNodeFacing);
+    const float length = std::sqrt(facing[0] * facing[0] + facing[2] * facing[2]);
+    if (length < 0.01f) return;
+    const float c = std::cos(angle) / length, s = std::sin(angle) / length;
+    // The game's world is right-handed: facing -z, right is +x.
+    const float wanted[3] = {facing[0] * c - facing[2] * s, 0, facing[2] * c + facing[0] * s};
+    const uintptr_t face = GameAddr(game::kFace);
+    __asm {
+        push 1
+        mov edi, turning
+        lea eax, wanted
+        call face
+    }
+    if (targeter) std::copy(facing, facing + 3, &At<float>(targeter, game::kTargeterDirection));
+}
+
 using UpdateFn = void(__thiscall*)(void*, void*);
 UpdateFn o_Update;
 void __fastcall My_PadUpdate(void* pad, void*, void* state) {
     float x = 0, y = 0;
     if (g_cfg.skill_aim_right_stick) RightStick(&x, &y);
-    const float length = std::sqrt(x * x + y * y);
-    if (length < kSteers || !Aiming(pad)) return o_Update(pad, state);
+    const float pushed = std::min((std::fabs(x) - kTouched) / (1 - kTouched), 1.0f);
+    if (pushed <= 0 || !Aiming(pad)) return o_Update(pad, state);
     StickEvent* events[] = {&At<StickEvent>(pad, game::kPadStickX), &At<StickEvent>(pad, game::kPadStickY)};
-    const int actions[] = {game::kActionStickX, game::kActionStickY};
-    const float values[] = {x / length * kPush, y / length * kPush};
-    const int player = At<int>(pad, game::kPadPlayer);
-    StickEvent kept[2], given[2];
+    float kept[2];
     for (int i = 0; i < 2; ++i) {
-        kept[i] = *events[i];
-        events[i]->action = actions[i];
-        events[i]->pressed = 1;
-        events[i]->value = values[i];
-        if (player != -1) events[i]->player = static_cast<short>(player);
-        given[i] = *events[i];
+        kept[i] = events[i]->value;
+        events[i]->value = 0;
     }
     o_Update(pad, state);
     // The left stick's own values, unless it reported new ones meanwhile.
     for (int i = 0; i < 2; ++i) {
-        if (!memcmp(events[i], &given[i], sizeof(StickEvent))) *events[i] = kept[i];
+        if (events[i]->value == 0) events[i]->value = kept[i];
     }
+    if (!Aiming(pad)) return;
+    const float seconds = std::min(std::max(At<float>(state, 0xc), 0.0f), 0.1f);
+    const float speed = kTurnSpeed * pushed * (1 + pushed) / 2;  // finer when pushed a little
+    Turn(At<void*>(pad, game::kPadEntity), x > 0 ? speed * seconds : -speed * seconds);
 }
 
 }  // namespace

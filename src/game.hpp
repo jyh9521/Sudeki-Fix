@@ -125,13 +125,17 @@ constexpr uintptr_t kPadControlTable = 0x6c9f5c;
 constexpr uintptr_t kPadControlUpdate = 0x427cf0;    // place 1; thiscall, stack: the state of this frame
 constexpr uintptr_t kFirstPerson = 0x808da8;         // object, +0xa0 bit 0: first person
 constexpr size_t kPadStickX = 0x50, kPadStickY = 0x68;  // last events of the left stick, repeated each frame
-constexpr int kActionStickX = 0x29, kActionStickY = 0x28;
 constexpr size_t kPadMode = 0x80;                    // 1: the character is controlled
-constexpr size_t kPadPlayer = 0x88;                  // whose events count, -1: anyone's
 constexpr size_t kPadTargetTime = 0x1d8;             // seconds left for aiming a skill
 constexpr size_t kPadEntity = 0x248;
 constexpr size_t kEntityName = 0x38;                 // counted name, +4: the characters
+constexpr size_t kEntityNode = 0x44;
+constexpr size_t kEntityTurning = 0x8c;              // CTurnController*
 constexpr size_t kEntityArbiter = 0x90;
+constexpr size_t kEntityTargeter = 0xac;
+constexpr size_t kNodeFacing = 0x50;                 // the way the character faces
+constexpr size_t kTargeterDirection = 0x48;
+constexpr uintptr_t kFace = 0x4b6e50;                // edi = turning, eax = direction, stack: 1 at once, 0 bit by bit
 constexpr size_t kEntitySkill = 0xd8;                // CSkill*
 constexpr uint32_t kArbiterStrafes = 0x400000;       // in its flags at +0x50
 constexpr size_t kSkillInfo = 0x3c;                  // one pointer per skill
@@ -272,10 +276,15 @@ constexpr Signature kSkillAimSignatures[] = {
     {0x427feb, {0xd9, 0x43, 0x74}, 3, 0},                                      // values are 0
     {0x428114, {0x8b, 0x17, 0x8b, 0x12, 0x8d, 0x43, 0x50, 0x50}, 8, 0},        // repeats the two events
     {0x428124, {0x8d, 0x4b, 0x68}, 3, 0},
-    {0x427829, {0x0f, 0xbf, 0x4d, 0x14, 0x3b, 0xc1, 0x0f, 0x85}, 8, 0},        // whose event it is
     {0x4278fc, {0x83, 0xf8, 0x29, 0x75, 0x14}, 5, 0},                          // sideways
     {0x427915, {0x83, 0xf8, 0x28}, 3, 0},                                      // forwards
     {0x428b4b, {0xd9, 0x83, 0xa0, 0x01, 0x00, 0x00, 0xd9, 0xe1}, 8, 0},        // walks and turns with them
+    {0x428bc2, {0xe8, 0xa9, 0x24, 0x0b, 0x00}, 5, 0},                          // or stands still
+    {0x42800a, {0x8b, 0xba, 0x8c, 0x00, 0x00, 0x00}, 6, 0},                    // the turning of the character
+    {0x4b6e50, {0x83, 0xec, 0x1c, 0x80, 0x7f, 0x4a, 0x06, 0x56}, 8, 0},
+    {0x4b6efd, {0x80, 0x7c, 0x24, 0x24, 0x00}, 5, 0},                          // at once or not
+    {0x42906d, {0x8b, 0x83, 0xac, 0x00, 0x00, 0x00, 0x8b, 0x5b}, 8, 0},        // the targeter gets the facing
+    {0x429097, {0x89, 0x48, 0x48}, 3, 0},
     {0x42959f, {0xd9, 0x99, 0xd8, 0x01, 0x00, 0x00}, 6, 0},                    // starts aiming
     {0x40a190, {0xa1, 0xa4, 0x8d, 0x80, 0x00}, 5, 1},                          // mov eax, the controls
     {0x4282ec, {0xa1, 0xa8, 0x8d, 0x80, 0x00}, 5, 1},                          // and first person

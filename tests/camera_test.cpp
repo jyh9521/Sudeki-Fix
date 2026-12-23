@@ -173,6 +173,20 @@ static void __stdcall FakeTurn(void*, const float* direction, float speed, float
     g_walk = speed;
     ++g_turns;
 }
+// Stands in for the routine that turns a node (0x5114d0): esi = node, ecx = direction.
+static __declspec(naked) void FakeFace() {
+    __asm {
+        push eax
+        mov eax, [ecx]
+        mov [esi + 0x50], eax
+        mov eax, [ecx + 4]
+        mov [esi + 0x54], eax
+        mov eax, [ecx + 8]
+        mov [esi + 0x58], eax
+        pop eax
+        ret
+    }
+}
 static float* WINAPI TransformCoord(float* out, const float* v, const float* m) {
     const float x = v[0], y = v[1], z = v[2];
     for (int i = 0; i < 3; ++i) out[i] = x * m[i] + y * m[4 + i] + z * m[8 + i] + m[12 + i];
@@ -511,12 +525,13 @@ int wmain(int argc, wchar_t** argv) {
         void** pad_table = reinterpret_cast<void**>(GameAddr(game::kPadControlTable));
         CHECK(pad_table[1] != first);
         Jump(0x4dae80, reinterpret_cast<void*>(&FakeTurn));
+        Jump(0x5114d0, reinterpret_cast<void*>(&FakeFace));
         void** transform_coord = reinterpret_cast<void**>(GameAddr(0x69a2b4));
         VirtualProtect(transform_coord, 4, PAGE_READWRITE, &old);
         *transform_coord = reinterpret_cast<void*>(&TransformCoord);
         VirtualProtect(reinterpret_cast<void*>(GameAddr(0x808000)), 0x2000, PAGE_READWRITE, &old);
 
-        static BYTE pad[0x400], entity[0x200], arbiter[0x400], targeter[0x400], skill[0x100], info[0x20], first_person[0x100];
+        static BYTE pad[0x400], entity[0x200], arbiter[0x400], targeter[0x400], turning[0x100], body[0x100], walking[0x200], skill[0x100], info[0x20], first_person[0x100];
         struct { int users; const char* text; } name = {1, "PC_Tal"};
         At<void*>(reinterpret_cast<void*>(GameAddr(game::kPadControl)), 0) = pad;
         At<void*>(reinterpret_cast<void*>(GameAddr(game::kFirstPerson)), 0) = first_person;
@@ -535,6 +550,11 @@ int wmain(int argc, wchar_t** argv) {
         At<void*>(entity, 0x90) = arbiter;
         At<void*>(arbiter, 0x10) = entity;
         At<void*>(entity, 0xac) = targeter;
+        At<void*>(entity, 0x8c) = turning;
+        At<void*>(turning, 0x10) = entity;
+        At<void*>(entity, 0x44) = body;
+        At<void*>(entity, 0x80) = walking;
+        walking[0xbe] = 8;
         At<void*>(entity, 0xd8) = skill;
         At<void*>(skill, 0x3c + 2 * 4) = info;
         At<int>(info, 0xc) = 5;
@@ -550,6 +570,7 @@ int wmain(int argc, wchar_t** argv) {
         auto frame_turns = [&](float x, float y) {                    // one frame with the right stick there
             g_right[0] = x, g_right[1] = y;
             g_turns = 0, g_walk = -1;
+            At<float>(walking, 0x24) = 1;
             BYTE before[0x30];
             memcpy(before, pad + 0x50, sizeof(before));
             reinterpret_cast<void(__thiscall*)(void*, void*)>(pad_table[1])(pad, frame);
@@ -565,15 +586,39 @@ int wmain(int argc, wchar_t** argv) {
         CHECK(frame_turns(1, 0) && faces(0, -1) && Near(g_walk, 1));  // not aiming: the right stick changes nothing
         time_left = 5;
         CHECK(frame_turns(0, 0) && faces(0, -1) && Near(g_walk, 1));  // aiming with the left stick as before
-        CHECK(frame_turns(0.3f, 0) && faces(0, -1));                  // not pushed far enough
-        CHECK(frame_turns(1, 0) && faces(1, 0) && g_walk > 0 && g_walk < 0.02f);  // on the spot
-        left(0, 0);
-        CHECK(frame_turns(1, 0) && faces(1, 0) && g_walk < 0.02f);
-        CHECK(frame_turns(0, 1) && faces(0, -1));
-        CHECK(frame_turns(0, -1) && faces(0, 1));
-        CHECK(frame_turns(-0.6f, 0.6f) && faces(-0.7071, -0.7071) && g_walk < 0.02f);
-        CHECK(!frame_turns(0, 0));                                    // let go: stays
-        auto never = [&] { return !frame_turns(1, 0) && !SkillAimHoldsCamera(); };
+        // The right stick: stands still and turns, whatever the left stick does.
+        float* facing = &At<float>(body, 0x50);
+        auto face = [&](float x, float z) { facing[0] = x, facing[1] = 0, facing[2] = z; };
+        auto stands = [&](float x, float y) { return !frame_turns(x, y) && At<float>(walking, 0x24) == 0; };
+        auto degrees = [&] { return std::atan2(facing[0], -facing[2]) * 180 / 3.14159265; };  // clockwise from -z
+        for (int i = 0; i < 2; ++i) {
+            face(0, -1);
+            CHECK(stands(1, 0) && Near(degrees(), 4.5));              // 270 degrees per second, to the right
+            CHECK(Near(At<float>(targeter, 0x48), facing[0]) && Near(At<float>(targeter, 0x50), facing[2]) && Near(At<float>(turning, 0x3c), facing[0]) && Near(At<float>(turning, 0x44), facing[2]));
+            face(0, -1);
+            CHECK(stands(-1, 0.2f) && Near(degrees(), -4.5));
+            face(0, -1);
+            CHECK(stands(0.62f, 0) && Near(degrees(), 1.6875));       // half way: finer
+            CHECK(stands(0.62f, 0) && Near(degrees(), 3.375));
+            left(0, 0);
+        }
+        face(0, -1);
+        CHECK(stands(0, 0) && stands(0.2f, 0) && stands(0, 1) && Near(degrees(), 0));  // let go, or not sideways
+        for (int fps : {30, 60, 240}) {                               // all the way round in 1.33 seconds
+            At<float>(frame, 0xc) = 1.0f / fps;
+            face(0, -1);
+            double turned = 0, was = 0;
+            for (int i = 0; i < fps * 4 / 3; ++i) {
+                stands(1, 0);
+                double part = degrees() - was;
+                if (part < -180) part += 360;
+                turned += part, was = degrees();
+            }
+            CHECK(std::fabs(turned - 270.0 * (fps * 4 / 3) / fps) < 0.1 && turned > 350);
+        }
+        At<float>(frame, 0xc) = 1.0f / 60;
+        auto turns = [&] { face(0, -1); return stands(1, 0) && degrees() > 1; };
+        auto never = [&] { face(0, -1); return !frame_turns(1, 0) && degrees() == 0 && !SkillAimHoldsCamera(); };
         time_left = -1;
         CHECK(SkillAimHoldsCamera() == false && never());
         time_left = 5;
@@ -597,7 +642,7 @@ int wmain(int argc, wchar_t** argv) {
                 const bool wanted = std::find(c.second.begin(), c.second.end(), i) != c.second.end();
                 frame_turns(0, 0);
                 SkillAimHoldsCamera();                                // forgets the last one
-                CHECK(wanted ? frame_turns(1, 0) && SkillAimHoldsCamera() : never());
+                CHECK(wanted ? turns() && SkillAimHoldsCamera() : never());
             }
         }
         name.text = "PC_Tal";

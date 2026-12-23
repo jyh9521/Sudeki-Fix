@@ -46,7 +46,7 @@ constexpr MenuText kMenuText[] = {
     {L"VerticalInvert", L"Invert Camera Up/Down"},
     {L"VerticalInvert.Info", L"Off: right stick up or mouse forwards looks up. On: it looks down. First person keeps the game's own option. Takes effect at once."},
     {L"SkillAimRightStick", L"Aim Skills With Right Stick"},
-    {L"SkillAimRightStick.Info", L"On: while a skill shows its target area, the right stick turns the character on the spot. Off: it moves the camera like in the original. The left stick always works. Takes effect at once."},
+    {L"SkillAimRightStick.Info", L"On: while a skill shows its target area, hold the right stick left or right to turn the character on the spot. Off: it moves the camera like in the original. The left stick always works. Takes effect at once."},
     {L"UIProportions", L"Interface Shape"},
     {L"UIProportions.Info", L"Centred keeps the original 4:3 shape on wide screens. Stretched fills the screen like the original. Takes effect at once."},
     {L"UISize", L"Interface Size"},
