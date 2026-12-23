@@ -168,6 +168,7 @@ constexpr float kTiltFadeTime = 0.4f;           // seconds to take the tilt up a
 constexpr float kTiltReturnSpeed = 8.0f;        // per second, for "camera behind the character"
 
 bool g_tilt_ready;
+bool g_turn_ready;
 float g_tilt;         // chosen by the player, radians; above 0: seen from higher up
 float g_tilt_fade = 1;
 bool g_tilt_return;
@@ -327,8 +328,15 @@ void __fastcall My_FollowCameraUpdate(void* self, void*, void* camera, void* dat
     if (data) ++At<uint32_t>(data, 4);  // the call gives up the reference passed to it
     const bool tilts = camera && g_tilt_ready && g_cfg.vertical_look;
     float zoom = 0;
+    float yaw = 0;
+    const bool turns = camera && g_turn_ready && g_cfg.horizontal_speed != 100;
+    if (turns) {
+        yaw = At<float>(camera, game::kCameraInputYaw);
+        At<float>(camera, game::kCameraInputYaw) = yaw * (std::min(std::max(g_cfg.horizontal_speed, 10), 500) / 100.0f);
+    }
     if (tilts) std::swap(zoom, At<float>(camera, game::kCameraInputZoom));
     update(self, camera, data, seconds);
+    if (turns) At<float>(camera, game::kCameraInputYaw) = yaw;
     if (tilts) At<float>(camera, game::kCameraInputZoom) = zoom;  // only changes are reported, so the value has to stay
     if (node && data && (g_cfg.camera_collision || tilts) && At<void*>(camera, game::kCameraNode) == node) {
         Place(camera, data, seconds);
@@ -411,6 +419,7 @@ void InstallCamera(HMODULE game) {
             HookVtable(&object, game::kFollowCameraUpdate, reinterpret_cast<void*>(&My_FollowCameraUpdate));
             ++hooked;
         }
+        g_turn_ready = hooked && CheckCameraTurnCode();
         if (hooked && CheckCameraTiltCode()) {
             o_TransformCoord = reinterpret_cast<TransformCoord_t>(HookImport(game, "d3dx9_30.dll", "D3DXVec3TransformCoord", reinterpret_cast<void*>(&My_TransformCoord)));
             g_tilt_ready = o_TransformCoord != nullptr;

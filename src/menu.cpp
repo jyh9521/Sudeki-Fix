@@ -207,9 +207,16 @@ const Setting kSettings[] = {
      [](Config& c, int d) { c.camera_distance = Step({75, 100, 125, 150, 175, 200, 250}, c.camera_distance, d); }},
     {L"Collision", [](const Config& c) { return OnOff(c.camera_collision); }, [](Config& c, int) { c.camera_collision = !c.camera_collision; }},
     {L"VerticalLook", [](const Config& c) { return OnOff(c.vertical_look); }, [](Config& c, int) { c.vertical_look = !c.vertical_look; }},
+    {L"HorizontalSpeed", [](const Config& c) { return std::to_wstring(c.horizontal_speed) + L"%"; },
+     [](Config& c, int d) { c.horizontal_speed = Step({25, 50, 75, 100, 125, 150, 175, 200, 250, 300, 400}, c.horizontal_speed, d); }},
     {L"VerticalSpeed", [](const Config& c) { return std::to_wstring(c.vertical_speed) + L"%"; },
      [](Config& c, int d) { c.vertical_speed = Step({25, 50, 75, 100, 125, 150, 175, 200, 250, 300, 400}, c.vertical_speed, d); }},
     {L"VerticalInvert", [](const Config& c) { return OnOff(c.vertical_invert); }, [](Config& c, int) { c.vertical_invert = !c.vertical_invert; }},
+    {L"AimHorizontal", [](const Config& c) { return std::to_wstring(c.aim_horizontal) + L"%"; },
+     [](Config& c, int d) { c.aim_horizontal = Step({10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 125, 150, 200}, c.aim_horizontal, d); }},
+    {L"AimVertical", [](const Config& c) { return std::to_wstring(c.aim_vertical) + L"%"; },
+     [](Config& c, int d) { c.aim_vertical = Step({10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 125, 150, 200}, c.aim_vertical, d); }},
+    {L"AimSmooth", [](const Config& c) { return OnOff(c.aim_smooth); }, [](Config& c, int) { c.aim_smooth = !c.aim_smooth; }},
     {L"UIProportions", [](const Config& c) { return Text(c.ui_proportions ? L"Value.Centred" : L"Value.Stretched"); },
      [](Config& c, int) { c.ui_proportions = !c.ui_proportions; }},
     {L"UISize", [](const Config& c) { return std::to_wstring(c.ui_size) + L"%"; },
@@ -224,7 +231,7 @@ const Setting kSettings[] = {
     {L"Mods", [](const Config& c) { return OnOff(c.mods); }, [](Config& c, int) { c.mods = !c.mods; }},
 };
 
-constexpr int kKeysRow = 19, kButtonsRow = 20;
+constexpr int kKeysRow = 23, kButtonsRow = 24;
 // After the settings, only when plugins added options: opens their page.
 constexpr int kModRow = static_cast<int>(std::size(kSettings));
 
@@ -249,7 +256,7 @@ struct ButtonRow {
 };
 constexpr ButtonRow kButtonRows[] = {
     {L"Button.Attack", padmap::kA}, {L"Button.Strong", padmap::kX}, {L"Button.Sweep", padmap::kB}, {L"Button.QuickMenu", padmap::kY},
-    {L"Button.LockOn", padmap::kLT}, {L"Button.Block", padmap::kRT}, {L"Button.PrevCharacter", padmap::kLB}, {L"Button.NextCharacter", padmap::kRB},
+    {L"Button.FirstPerson", padmap::kLT}, {L"Button.Block", padmap::kRT}, {L"Button.PrevCharacter", padmap::kLB}, {L"Button.NextCharacter", padmap::kRB},
     {L"Button.Item1", padmap::kUp}, {L"Button.Item2", padmap::kRight}, {L"Button.Item3", padmap::kDown}, {L"Button.Item4", padmap::kLeft},
     {L"Button.LeftStick", padmap::kLS}, {L"Button.RightStick", padmap::kRS}, {L"Button.MainMenu", padmap::kStart}, {L"Button.Quit", padmap::kBack},
 };
@@ -446,6 +453,10 @@ void Save() {
     g_cfg.vertical_look = g_edit.vertical_look;
     g_cfg.vertical_speed = g_edit.vertical_speed;
     g_cfg.vertical_invert = g_edit.vertical_invert;
+    g_cfg.horizontal_speed = g_edit.horizontal_speed;
+    g_cfg.aim_horizontal = g_edit.aim_horizontal;
+    g_cfg.aim_vertical = g_edit.aim_vertical;
+    g_cfg.aim_smooth = g_edit.aim_smooth;
     g_cfg.ui_proportions = g_edit.ui_proportions;
     g_cfg.ui_size = g_edit.ui_size;
     g_cfg.subtitles = g_edit.subtitles;

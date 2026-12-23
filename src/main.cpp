@@ -3,6 +3,7 @@
 // the game starts. Game patches are only applied inside SUDEKI.exe.
 #include <atomic>
 
+#include "aim.hpp"
 #include "camera.hpp"
 #include "core.hpp"
 #include "mainloop.hpp"
@@ -62,6 +63,7 @@ void Start(HMODULE self) {
     sfx::InstallQuit(GetModuleHandleW(nullptr));
     sfx::InstallMainLoop(GetModuleHandleW(nullptr));
     sfx::InstallCamera(GetModuleHandleW(nullptr));
+    sfx::InstallAim();
     sfx::InstallSubtitles(GetModuleHandleW(nullptr));
 }
 

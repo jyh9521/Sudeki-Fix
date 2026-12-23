@@ -122,6 +122,8 @@ HRESULT STDMETHODCALLTYPE HookGetDeviceState(IDirectInputDevice8A* dev, DWORD si
         if (hidden) memset(bytes, 0, 256);
         else if (Active()) g_map.Apply(g_keys_raw, g_buttons_raw, bytes, nullptr);
     } else if (kind == Kind::Mouse && size > kMouseButtonOfs) {
+        const LONG* moved = static_cast<const LONG*>(data);
+        if ((moved[0] || moved[1]) && !g_right_stick) g_mouse_look = true;
         DWORD n = std::min<DWORD>(km::kMouseButtons, size - kMouseButtonOfs);
         memcpy(g_buttons_raw, bytes + kMouseButtonOfs, n);
         const bool hidden = g_capture != Capture::Off;

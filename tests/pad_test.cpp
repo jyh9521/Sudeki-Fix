@@ -187,6 +187,21 @@ int wmain(int argc, wchar_t** argv) {
     Read(&s);
     CHECK(PadInUse() && s.Gamepad.wButtons == XINPUT_GAMEPAD_A);
 
+    // The right stick, beyond the game's dead zone, takes the view from the mouse.
+    g_mouse_look = true;
+    g_state.Gamepad.sThumbRX = 7000;
+    g_state.dwPacketNumber++;
+    Read(&s);
+    CHECK(!g_right_stick && g_mouse_look);
+    g_state.Gamepad.sThumbRX = -32768;
+    g_state.dwPacketNumber++;
+    Read(&s);
+    CHECK(g_right_stick && !g_mouse_look);
+    g_state.Gamepad.sThumbRX = 0;
+    g_state.dwPacketNumber++;
+    Read(&s);
+    CHECK(!g_right_stick && !g_mouse_look);
+
     auto buttons = [&](WORD b) {
         g_state.Gamepad.wButtons = b;
         g_state.dwPacketNumber++;
