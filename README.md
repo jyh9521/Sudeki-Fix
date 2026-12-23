@@ -77,6 +77,7 @@ SudekiFix\mods\
 |---|---|---|---|
 | [连招辅助（Combo Assist）](mods/ComboAssist/) | 连招按键稍早也算按准，按键提示与判定一致，收招前按的攻击不丢；不改伤害和招式。还没有经过游戏内验收 | 0.10.1 以上 | [ComboAssist 1.0](https://github.com/jyh9521/Sudeki-Fix/releases/tag/ComboAssist-v1.0) |
 | [技能瞄准（Skill Aim）](mods/SkillAim/) | 需要选方向的技能：左摇杆只移动，右摇杆 360 度转动技能范围，按攻击键才释放；两项可以分别关掉。还没有经过游戏内验收 | 0.10.1 以上（0.14.0、0.14.1 除外） | 测试中，尚未发布 |
+| [移动速度（Walk Speed）](mods/WalkSpeed/) | 不在战斗中时走路和跑步更快，100% 到 200% 可调，默认 150%；战斗中保持原版。还没有经过游戏内验收 | 0.10.1 以上 | 测试中，尚未发布 |
 
 简体中文汉化也是一个模组：[Sudeki-CN](https://github.com/jyh9521/Sudeki-CN)。
 
@@ -104,12 +105,14 @@ build\camera_test.exe "<游戏目录>\SUDEKI.exe"                 # 离线检查
 build\subtitles_test.exe "<游戏目录>\SUDEKI.exe"              # 离线检查字幕
 build\combo_test.exe "<游戏目录>\SUDEKI.exe"                  # 离线检查连招辅助模组
 build\skillaim_test.exe "<游戏目录>\SUDEKI.exe"               # 离线检查技能瞄准模组
+build\walk_test.exe "<游戏目录>\SUDEKI.exe"                   # 离线检查移动速度模组
 build\baf_test.exe "<游戏目录>"                               # 离线检查封包读写：原版封包重建逐字节一致
 build\mods_test.exe                                          # 离线检查模组加载、条目覆盖和缓存
 python tools\sudeki-modtool\tests\test_modtool.py "<游戏目录>" # 离线检查模组工具
 powershell -ExecutionPolicy Bypass -File tools/package.ps1   # dist\SudekiFix-<版本>.zip
 powershell -ExecutionPolicy Bypass -File tools/package-combo.ps1   # dist\ComboAssist-<版本>.zip
 powershell -ExecutionPolicy Bypass -File tools/package-skillaim.ps1   # dist\SkillAim-<版本>.zip
+powershell -ExecutionPolicy Bypass -File tools/package-walk.ps1    # dist\WalkSpeed-<版本>.zip
 ```
 
 ## 兼容性

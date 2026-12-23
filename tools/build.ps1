@@ -53,6 +53,10 @@ if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /LD /utf-8 /Brepro /I"$root\include" "$root\mods\SkillAim\skill_aim.cpp" /Fo"$output\test\\" /link /OUT:"$output\skill_aim.dll" /INCREMENTAL:NO /Brepro
 if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro /I"$root\include" "$root\tests\skillaim_test.cpp" /Fo"$output\test\\" /link /OUT:"$output\skillaim_test.exe" /INCREMENTAL:NO /Brepro
+if errorlevel 1 exit /b 1
+cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /LD /utf-8 /Brepro /I"$root\include" "$root\mods\WalkSpeed\walk_speed.cpp" /Fo"$output\test\\" /link /OUT:"$output\walk_speed.dll" /INCREMENTAL:NO /Brepro
+if errorlevel 1 exit /b 1
+cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro /I"$root\include" "$root\tests\walk_test.cpp" /Fo"$output\test\\" /link /OUT:"$output\walk_test.exe" /INCREMENTAL:NO /Brepro
 exit /b %errorlevel%
 "@
 [IO.File]::WriteAllText((Join-Path $output 'compile.cmd'), $build, [Text.Encoding]::ASCII)
