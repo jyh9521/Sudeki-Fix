@@ -250,9 +250,9 @@ SUDEKI.exe 的 DllCharacteristics 是 0x8140（含 DYNAMIC_BASE），并带 .rel
 
 `build\subtitles_test.exe` 用游戏的 Bink 库打开一段真实影片核对帧计时，用游戏自己的查找例程检查语音，并检查画面上的位置和换行。
 
-`voices.srt` 只收录游戏自己没有显示文字的语音。对白文字在 `sound\Speech\speech.*.sf`，脚本提示文字在 `Fonts.baf`，两处都查过：Ailish、Elco 等人的行进闲聊（`PC2PC_*`，Tal、Buki 的原本就有文字）、Krenn 的走廊警告和受损台词、Olivitess 神殿的一句都不在里面。战斗喊声没有收录：一个事件随机播放几段录音中的一段，按事件名字分不清是哪一段。
+`voices.srt` 只收录游戏自己没有显示文字的语音，共 72 个事件：队友的行进闲聊（`PC2PC_*`）、Krenn 的走廊警告和受损台词、Olivitess 神殿的一句。战斗喊声没有收录：一个事件随机播放几段录音中的一段，按事件名字分不清是哪一段。城堡集市 Balor 的吆喝（`NPC_IlluminaCastle_Balor_00`）也是这样，`Balor.XSB` 里有 4 段录音，内容不同。
 
-核对是否有文字可以不靠听写：有文字的语音，事件名（加 `.wav`）写在 `speech.1.sf` 的文字旁边；其余会播放的语音，名字必然出现在脚本 `Data\SOLWORLDM.gex` 或 `SOLData.baf` 的动画事件里。按这个办法查过全部 2264 个语音事件。
+判断一条语音有没有文字，要看播放它的脚本（`Data\SOLWORLDM.gex`）：`Say` 和 `ActivateLine` 会显示 `speech.*.sf` 的文字，`PlayCueOnEntity` 只播放声音，旁边另有 `PrintTextToDialog` 才有文字。`speech.*.sf` 里存有文字不等于游戏会显示。行进闲聊由 23 个 `PTPC_*Trigger1__OnEntry` 触发，每处一次，只调用 `PlayCueOnEntity`。脚本用到的 46 句都在 `voices.srt` 里，其中 28 句的 `speech.1.sf` 里有原文，英文字幕照抄原文。
 
 ## 跳过开场
 

@@ -162,6 +162,169 @@ PC2PC_Elco_18
 00:00:00,000 --> 00:00:01,300
 Please, be careful!
 
+PC2PC_Alexine_00
+00:00:00,000 --> 00:00:04,100
+Getting the Vessel of True Sight from
+Commander Geren will not be easy.
+
+PC2PC_Alexine_01
+00:00:00,000 --> 00:00:02,700
+You still have a way to
+go to catch up with Kazel!
+
+PC2PC_Buki_01
+00:00:00,000 --> 00:00:03,000
+Farex was known as the
+greatest warrior in the land.
+
+PC2PC_Buki_01
+00:00:03,000 --> 00:00:06,900
+It is said that he once killed
+a thousand warriors in a day.
+
+PC2PC_Buki_02
+00:00:00,000 --> 00:00:03,000
+Now that you have seen the Spirits
+of Yore with your own eyes,
+
+PC2PC_Buki_02
+00:00:03,000 --> 00:00:06,900
+perhaps you have the proof
+you humans always insist upon.
+
+PC2PC_Buki_03
+00:00:00,000 --> 00:00:04,200
+Despite your title, Princess, you
+are not as meek as many human women.
+
+PC2PC_Buki_05
+00:00:00,000 --> 00:00:03,500
+This is as far north as anyone
+from my tribe has ever traveled!
+
+PC2PC_Buki_06
+00:00:00,000 --> 00:00:03,300
+We are bound to each other
+now; I will be your guard.
+
+PC2PC_Elco_01
+00:00:00,000 --> 00:00:01,600
+Must have been messy!
+
+PC2PC_Elco_02
+00:00:00,000 --> 00:00:01,900
+I retain an open mind at all times.
+
+PC2PC_Elco_02
+00:00:01,900 --> 00:00:05,600
+There must be a sensible
+explanation for all this, somewhere.
+
+PC2PC_Kazel_00
+00:00:00,000 --> 00:00:03,800
+Geren is no longer the man you knew;
+he has turned into a monster.
+
+PC2PC_Kazel_01
+00:00:00,000 --> 00:00:02,900
+I don't see why we need the help
+of a Haskilian on this mission.
+
+PC2PC_Kazel_02
+00:00:00,000 --> 00:00:02,800
+Well I have to admit, Tal,
+you can handle a sword!
+
+PC2PC_Kazel_03
+00:00:00,000 --> 00:00:02,500
+I am putting a lot of trust in you, Haskilian.
+
+PC2PC_Nico_00
+00:00:00,000 --> 00:00:02,500
+I used to be a tracker for
+Geren before the light faded.
+
+PC2PC_Nico_00
+00:00:02,500 --> 00:00:04,500
+He was a stern commander.
+
+PC2PC_Nico_01
+00:00:00,000 --> 00:00:03,100
+If it means we succeed in our
+mission it will be worth it.
+
+PC2PC_Tal_00
+00:00:00,000 --> 00:00:03,100
+Sometimes I wish my commanding
+officer was anyone but my father.
+
+PC2PC_Tal_00
+00:00:03,300 --> 00:00:05,300
+He is harder on me than anyone.
+
+PC2PC_Tal_02
+00:00:00,000 --> 00:00:01,600
+Did you come here on your own, Ailish?
+
+PC2PC_Tal_06
+00:00:00,000 --> 00:00:02,400
+Wow! That's quite a headcount.
+
+PC2PC_Tal_08
+00:00:00,000 --> 00:00:04,000
+Well, Elco, my courtroom duty sure took
+an exciting twist working with you.
+
+PC2PC_Tal_09
+00:00:00,000 --> 00:00:02,800
+I had better keep my head down and
+avoid another argument with Arlo.
+
+PC2PC_Tal_14
+00:00:00,000 --> 00:00:02,900
+Look, I am supposed to be under
+your command I know, Elco,
+
+PC2PC_Tal_14
+00:00:03,000 --> 00:00:06,600
+but right now there are more important
+things than your crystal to worry about.
+
+PC2PC_Tal_15
+00:00:00,000 --> 00:00:02,100
+Save it, Elco, we have to find the girls.
+
+PC2PC_Tal_16
+00:00:00,000 --> 00:00:02,600
+In the Elite Guard we learn to
+love the art of swordsmanship.
+
+PC2PC_Tal_17
+00:00:00,000 --> 00:00:01,800
+Have you and Kazel been together long?
+
+PC2PC_Tal_18
+00:00:00,000 --> 00:00:02,000
+I feel the same way about you, Aklorian!
+
+PC2PC_Talos_00
+00:00:00,000 --> 00:00:01,900
+I was born here in Akloria.
+
+PC2PC_Talos_00
+00:00:01,900 --> 00:00:08,300
+It was I who first opened the portals again
+after my master instructed me to do so.
+
+PC2PC_Talos_02
+00:00:00,000 --> 00:00:02,100
+You have no choice now.
+
+PC2PC_Talos_03
+00:00:00,000 --> 00:00:04,800
+You have made the right decision by
+returning to finish your machine.
+
 Devils_Belch_Olivitess_11
 00:00:00,000 --> 00:00:05,200
 This is the Shrine of Olivitess.
