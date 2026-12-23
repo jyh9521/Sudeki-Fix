@@ -221,7 +221,7 @@ int wmain(int argc, wchar_t** argv) {
     Put(0x6c9f60, update_code);
     for (unsigned table : kCameras) Put(table + 12, &Camera);
     CHECK(!Logged("vanish"));
-    CHECK(SudekiFixModInit(&api) && g_options == 3 && g_frame && *update_slot == &OnUpdate && Logged("skill aim 1.4: ready"));
+    CHECK(SudekiFixModInit(&api) && g_options == 3 && g_frame && *update_slot == &OnUpdate && Logged("skill aim 1.5: ready"));
     CHECK(g_turn_speed == 50);
     g_turn_speed = 100;
     if (others) CHECK(LoadOther(L"walk_speed.dll"));
@@ -427,9 +427,9 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(degrees() == 0);                                          // only sideways counts
     g_aim = kPoint;
 
-    // Which skills: cones and lines. The circles (Tal 5, Ailish 0 and 4) hit all
-    // around the character and stay the game's, like every other skill.
-    const std::map<std::string, std::vector<int>> aimed = {{"PC_Tal", {2, 3}}, {"PC_Buki", {1, 2}}, {"PC_Elco", {0, 1, 2}}, {"PC_Ailish", {1}}, {"NPC_Other", {}}};
+    // Which skills: cones, lines and circles, and the lines that mark an enemy
+    // (Tal 4, Elco 5). The others show no area and stay the game's.
+    const std::map<std::string, std::vector<int>> aimed = {{"PC_Tal", {2, 3, 4, 5}}, {"PC_Buki", {1, 2}}, {"PC_Elco", {0, 1, 2, 5}}, {"PC_Ailish", {0, 1, 4}}, {"NPC_Other", {}}};
     for (const auto& c : aimed) {
         name.text = c.first.c_str();
         for (int i = 0; i < 7; ++i) {
@@ -574,7 +574,50 @@ int wmain(int argc, wchar_t** argv) {
         CHECK(shown_for(10 * fps) == 10 * fps);
         g_next = (g_next + 37) % 0x7f;
     }
+    // The mark on the enemy a line has found: 50 frames, pulsing every 30.
+    CHECK(g_marks);
     g_kind = 0;
+    BYTE& marking = *static_cast<BYTE*>(Va(0x7c2fcd));
+    int& mark = *static_cast<int*>(Va(0x73d38c));
+    for (int fps : {30, 60, 240}) {
+        dt = 1.0f / fps;
+        const int life = static_cast<int>(50 / 24.0f * fps);
+        auto start = [&](int flags = 1) {
+            begin(0);
+            const unsigned at = play();
+            g_area = {};                                            // not the area
+            At<float>(g_clip, 4) = 50, At<WORD>(g_track, 2) = static_cast<WORD>(flags);
+            marking = 1, mark = at;
+            return at;
+        };
+        g_manual = 1;
+        const unsigned handle = start();
+        float last = 0;
+        bool steps = true;
+        for (int i = 0; i < 20 * fps; ++i) {
+            both();
+            const float time = At<float>(g_track, 8), step = time - last;
+            steps &= std::fabs(step - 24.0f / fps) < 0.01f || std::fabs(step + 30 - 24.0f / fps) < 0.01f;
+            last = time;
+        }
+        CHECK(Shown() && steps);
+        press(0x2c);
+        frame(), frame();
+        CHECK(time_left == 0 && Shown());
+        release(handle);                                            // the script
+        CHECK(!Shown() && g_removed == 1);
+        g_manual = 0;                                               // as in the original
+        start();
+        CHECK(std::abs(shown_for(10 * fps) - life) <= 2);
+        g_manual = 1;
+        start(), marking = 0;                                       // no enemy is being marked
+        CHECK(std::abs(shown_for(10 * fps) - life) <= 2);
+        start(), mark = -1;
+        CHECK(std::abs(shown_for(10 * fps) - life) <= 2);
+        start(), g_effect[0x3e1] = 0x7f;                            // another effect has its place
+        CHECK(std::abs(shown_for(10 * fps) - life) <= 2);
+    }
+    marking = 0, mark = -1;
     dt = 1.0f / 60;
     g_queue.clear();
     begin(0);
@@ -628,7 +671,7 @@ int wmain(int argc, wchar_t** argv) {
     skill[0x6c] = 0;
     time_left = 2, g_log.clear();
     frame(), frame();
-    CHECK(g_log == "skill aim: a skill without a direction, left alone: PC_Tal, mode 1, in use 0, slot 2\n");
+    CHECK(g_log == "skill aim: a skill without a target area, left alone: PC_Tal, mode 1, in use 0, slot 2\n");
     skill[0x6c] = 1;
 
     if (g_failed) { printf("%d of %d checks failed\n", g_failed, g_checks); return 1; }

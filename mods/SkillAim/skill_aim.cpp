@@ -72,16 +72,17 @@ float g_left[2];
 bool g_hold_camera;
 bool g_attack;         // 刚按下攻击键 / an attack button went down
 
-// 需要选方向的技能（扇形和直线），按脚本名里的编号。Ailish 0、4 和 Tal 5 虽然也等两秒，
-// 打的是以自己为中心的一圈，朝哪边都一样，不接管（见 docs/SKILLAIM.md）
-// The skills with a direction (cones and lines), by the number in the script's
-// name. Ailish's 0 and 4 and Tal's 5 wait as well, but hit a circle around the
-// character, the same whichever way it faces, and are left alone (docs/SKILLAIM.md).
+// 会显示范围并等待的技能，按脚本名里的编号（见 docs/SKILLAIM.md）。包括圆形的
+// （Ailish 0、4，Tal 5：朝向无所谓，但要走到合适的位置）和先用直线选中一个敌人的（Elco 5，Tal 4）
+// The skills that show an area and wait, by the number in the script's name
+// (docs/SKILLAIM.md). Among them are the circles (Ailish 0 and 4, Tal 5: the
+// facing does not matter, but the place does) and those whose line marks one
+// enemy first (Elco 5, Tal 4).
 struct { const char* character; unsigned skills; } const kAimed[] = {
-    {"PC_Ailish", 1u << 1},
+    {"PC_Ailish", 1u << 0 | 1u << 1 | 1u << 4},
     {"PC_Buki", 1u << 1 | 1u << 2},
-    {"PC_Elco", 1u << 0 | 1u << 1 | 1u << 2},
-    {"PC_Tal", 1u << 2 | 1u << 3},
+    {"PC_Elco", 1u << 0 | 1u << 1 | 1u << 2 | 1u << 5},
+    {"PC_Tal", 1u << 2 | 1u << 3 | 1u << 4 | 1u << 5},
 };
 
 bool AimedSkill(void* entity) {
@@ -227,6 +228,7 @@ void __fastcall OnEvent(void* listener, void*, void* event) {
 enum { kEffects = 0x10, kEffectCount = 0x80, kEffectHandle = 0x3e1, kEffectModel = 0x280 };
 constexpr float kHoldArea = 0.6f;  // 淡出在最后一成多 / the fade is in the last eighth
 struct { void* entity; void* caster; unsigned handle; } g_area;
+bool g_marks;        // 标记的地址核对过 / the mark's addresses are as expected
 void* g_play_area;  // 0x430810: eax = kind, ecx, stack: caster; ret 4
 
 void __cdecl OnArea(void** caster, unsigned handle) {
@@ -252,6 +254,41 @@ __declspec(naked) void AreaStub() {
     }
 }
 
+// 特效的动画对象；播放时间和总长（帧） / the animation of an effect, its time and its length in frames
+struct Clip { void* object; BYTE* track; float length; };
+bool FindClip(void* effect, Clip* out) {
+    void* object = At<void*>(effect, kEffectModel);
+    if (object) object = At<void*>(object, 0x44);
+    if (object) object = At<void*>(object, 0xb4);
+    if (object) object = At<void*>(object, 0x10);
+    if (!object || At<void*>(object, 0) != Va(0x6df8ec) || !At<void*>(object, 0x98)) return false;  // cAnimObjectRenderer
+    BYTE* track = At<BYTE*>(At<void*>(object, 0x98), 0);
+    BYTE* clips = At<BYTE*>(At<void*>(object, 8), 0x20);
+    if (!track || !clips) return false;
+    *out = {object, track, At<float>(At<void*>(clips, At<WORD>(track, 0) * 0x1c), 4)};
+    return out->length > 0;
+}
+void SetTime(const Clip& clip, float time) {
+    static_cast<void(__thiscall***)(void*, int, int, float, int)>(clip.object)[0][0x10c / 4](clip.object, 0, 0, time, 0);
+}
+
+// 直线选中的敌人身上的标记（编号在 0x73d38c，-1 表示没有）只有 50 帧，约 2.1 秒。它每 30 帧
+// 闪一轮，等待更久时退回一轮接着闪；不然标记消失后编号还留着，游戏会收掉别的特效。
+// The mark on the enemy the line has found (its handle is at 0x73d38c, -1: none)
+// lasts 50 frames, 2.1 s. It pulses every 30 frames, so a longer wait goes back by
+// one pulse. Otherwise the mark would vanish and leave its handle behind, with
+// which the game would remove another effect.
+void HoldMark() {
+    void* effects = *static_cast<void**>(Va(0x808d48));
+    const unsigned handle = *static_cast<unsigned*>(Va(0x73d38c));
+    if (!g_marks || !*static_cast<BYTE*>(Va(0x7c2fcd)) || !effects || handle >= kEffectCount) return;
+    void* effect = At<void*>(effects, kEffects + handle * 8);
+    Clip clip;
+    if (!effect || At<BYTE>(effect, kEffectHandle) != handle || !FindClip(effect, &clip) || !(At<WORD>(clip.track, 2) & 1)) return;
+    const float time = At<float>(clip.track, 8);
+    if (time > clip.length * 0.8f) SetTime(clip, time - clip.length * 0.6f);
+}
+
 void HoldArea(void* caster) {
     void* effects = *static_cast<void**>(Va(0x808d48));
     if (!g_area.entity || g_area.caster != caster || !effects) return;
@@ -260,19 +297,10 @@ void HoldArea(void* caster) {
         g_area = {};
         return;
     }
-    void* object = At<void*>(g_area.entity, kEffectModel);
-    if (object) object = At<void*>(object, 0x44);
-    if (object) object = At<void*>(object, 0xb4);
-    if (object) object = At<void*>(object, 0x10);
-    if (!object || At<void*>(object, 0) != Va(0x6df8ec) || !At<void*>(object, 0x98)) return;  // cAnimObjectRenderer
-    BYTE* track = At<BYTE*>(At<void*>(object, 0x98), 0);
-    BYTE* clips = At<BYTE*>(At<void*>(object, 8), 0x20);
-    if (!track || !clips) return;
-    const float length = At<float>(At<void*>(clips, At<WORD>(track, 0) * 0x1c), 4);
-    if (!(length > 0)) return;
+    Clip clip;
+    if (!FindClip(g_area.entity, &clip)) return;
     g_wait.area = true;
-    if (At<float>(track, 8) <= length * kHoldArea) return;
-    static_cast<void(__thiscall***)(void*, int, int, float, int)>(object)[0][0x10c / 4](object, 0, 0, length * kHoldArea, 0);
+    if (At<float>(clip.track, 8) > clip.length * kHoldArea) SetTime(clip, clip.length * kHoldArea);
 }
 
 const char* Character(void* entity) {
@@ -298,14 +326,14 @@ void LogEnd(void* pad) {
                g_wait.held && !g_wait.area ? ", target area not found" : "");
     g_wait.entity = nullptr;
 }
-// 倒计时在走，但不归本模组管 / the timer runs, but not for a skill with a direction
+// 倒计时在走，但不归本模组管 / the timer runs, but not for a skill with a target area
 void LogOther(void* pad) {
     static bool other;
     const bool now = pad && At<float>(pad, kTimeLeft) > 0;
     if (now && !other) {
         void* entity = At<void*>(pad, kPadEntity);
         void* skill = entity ? At<void*>(entity, kSkill) : nullptr;
-        g_api->log("skill aim: a skill without a direction, left alone: %s, mode %d, in use %d, slot %d", Character(entity),
+        g_api->log("skill aim: a skill without a target area, left alone: %s, mode %d, in use %d, slot %d", Character(entity),
                    At<int>(pad, kMode), skill ? At<BYTE>(skill, 0x6c) : -1, skill ? At<int>(skill, 0x70) : -1);
     }
     other = now;
@@ -339,7 +367,7 @@ void __fastcall OnUpdate(void* pad, void*, void* state) {
             left_time = g_wait.full + At<float>(state, 0xc);
             g_wait.held = true;
         }
-        if (!g_wait.released) HoldArea(entity);
+        if (!g_wait.released) HoldArea(entity), HoldMark();
     }
 
     g_attack = false;
@@ -519,6 +547,9 @@ void InstallArea() {
     ok &= Is(0x621e05, {0x8b, 0x47, 0x08, 0x8b, 0x40, 0x20, 0x8b, 0x14, 0x90, 0xd9, 0x42, 0x04});  // 长度 / length
     ok &= Expect(At<void*>(Va(0x6df8ec), 0x10c) == Va(0x623180), 0x6df9f8);
     g_play_area = Va(0x430810);
+    // 选中敌人的标记 / the mark on the enemy
+    g_marks = ok && Is(0x4b826c, {0x80, 0x3d}) && Expect(At<void*>(Va(0x4b826c), 2) == Va(0x7c2fcd), 0x4b826c) &&
+              Is(0x4b85a1, {0xa3}) && Expect(At<void*>(Va(0x4b85a1), 1) == Va(0x73d38c), 0x4b85a1);
     for (unsigned at : calls) {
         if (!ok) break;
         const int to = reinterpret_cast<int>(&AreaStub) - reinterpret_cast<int>(Va(at + 5));
@@ -597,6 +628,6 @@ extern "C" __declspec(dllexport) BOOL __cdecl SudekiFixModInit(const SudekiFixAp
     g_chinese = Chinese();
     AddOptions();
     api->add_frame_callback(&OnFrame, nullptr);
-    api->log("skill aim 1.4: ready, right stick %d, speed %d%%, release by button %d, at most %d s", g_aim, g_turn_speed, g_manual, g_limit);
+    api->log("skill aim 1.5: ready, right stick %d, speed %d%%, release by button %d, at most %d s", g_aim, g_turn_speed, g_manual, g_limit);
     return TRUE;
 }

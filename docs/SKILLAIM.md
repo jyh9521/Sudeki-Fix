@@ -6,14 +6,16 @@
 
 技能脚本在 `Data/SOLWORLDM.gex` 里。`StartConeTargetedSkill`、`StartLineTargetedSkill`、`StartCircleTargetedSkill` 和 `StartNonTargetedSkill` 都是先 `EnableSkillTargettingMode(true)`（0x429570），播放地面范围特效，循环等到 `ShouldSkillTargettingModeBeActive`（0x429610）为假，再收掉特效、放出技能。四个角色的全部技能脚本逐个核对的结果（按脚本编号；没列出的都用 `StartNonTargetedSkill` 或不等待）：
 
-| 角色 | 扇形 | 直线 | 圆形 |
-|---|---|---|---|
-| Ailish | | 1 | 0、4 |
-| Buki | 1 | 2 | |
-| Elco | 0、2 | 1 | |
-| Tal | 3 | 2 | 5 |
+| 角色 | 扇形 | 直线 | 圆形 | 直线选一个敌人 |
+|---|---|---|---|---|
+| Ailish | | 1 | 0、4 | |
+| Buki | 1 | 2 | | |
+| Elco | 0、2 | 1 | | 5 |
+| Tal | 3 | 2 | 5 | 4 |
 
-圆形技能的攻击范围在 `PC_AILISH.area`、`PC_TAL.area` 里（Celestial Circle、Permaforce、StrengthOfSword），都是球形，偏移为 0，以角色为中心，与朝向无关。所以真正需要选方向的只有扇形和直线。
+圆形技能的攻击范围在 `PC_AILISH.area`、`PC_TAL.area` 里（Celestial Circle、Permaforce、StrengthOfSword），都是球形，偏移为 0，以角色为中心，与朝向无关。朝向不影响，但位置影响能打到几个敌人。
+
+Tal 4（间歇泉冲击）和 Elco 5 的等待藏在 `GetTaggedTarget` 里：同样 `EnableSkillTargettingMode(true)`、播放直线特效，再 `StartSkillTargetting(200)`（0x4b9e20，设 0x7c2fcd 为 1、距离 0x73d388）。等待期间 `CTargeter` 每帧更新（0x4b8200）：没有锁定时 0x4b9ab0 沿朝向找目标（0x4ba6d0），锁定时保留锁定的目标；0x4b84f0 把目标记在 0x7c3b44 并播放标记 `SFXSA004_Attack_zone_target`（编号在 0x73d38c）。目标丢失时保留上一个标记。等待结束后 `GetSkillTargettingModeTarget` 取出标记的敌人，`StartAttackOnTarget` 只打它；没有标记就没有攻击。
 
 Tal 1（剑刃之舞）和 Buki 0 放出后由脚本用 `SetMovementMode(1)`（0x429330，写 +0x23c）和 `SetDirectMoveSpeed`（0x429350，写 +0x1d4；Tal 2，Buki 3）让左摇杆直接移动角色，只有这两个技能这样做。这段时间倒计时已经结束，本模组不起作用。
 
@@ -34,7 +36,7 @@ Tal 1（剑刃之舞）和 Buki 0 放出后由脚本用 `SetMovementMode(1)`（0
 
 ## 模组做的事
 
-源码 [mods/SkillAim](../mods/SkillAim/)，是 SudekiFix 插件（需要 0.10.1 以上）。只在上表的扇形和直线技能等待方向时起作用；1.3 及以前还接管了圆形技能，1.4 去掉。
+源码 [mods/SkillAim](../mods/SkillAim/)，是 SudekiFix 插件（需要 0.10.1 以上）。在上表的全部技能等待时起作用。1.4 去掉过圆形技能，玩家反馈需要自己找位置再放，1.5 恢复；Tal 4 和 Elco 5 到 1.4 为止一直漏掉，1.5 加入。
 
 | 设置 | 作用 |
 |---|---|
@@ -47,6 +49,7 @@ Tal 1（剑刃之舞）和 Buki 0 放出后由脚本用 `SetMovementMode(1)`（0
 - 分离移动和方向：0x427cf0 执行期间，左摇杆的值换成 0（包括中途送来的新值），角色因此不转向；再用 `SetSpeed` 按左摇杆的幅度播放行走动画，并在 0x4c3816 处把动画位移改到左摇杆的方向。速度、碰撞和不能移动的状态仍由游戏处理。没有横走或后退的动作，所以移动方向与朝向不同时，脚步看起来是滑动的。
 - 释放时把剩余时间设成接近 0，由游戏自己结束等待，后面的流程与原版相同。技能中断、切换角色或离开操作状态时不再保持时间，按原版倒计时。
 - 手动释放的等待期间，范围特效的动画时间每帧最多到 60%，因此一直显示；不再等待时动画继续播放，由脚本收掉，或像原版一样播完自行删除。
+- 敌人身上的标记动画只有 50 帧（约 2.1 秒），播完特效被删，编号却还留在 0x73d38c，之后游戏会按它收掉别的特效。所以手动等待时，标记播过 80% 就退回 30 帧（它的闪烁周期）。
 - 右摇杆瞄准期间镜头的横、纵输入为 0，摇杆回中后恢复。
 - 键盘移动、第一人称（0x808da8 的对象 +0xa0 位 0）和横移状态（角色 +0x90 的对象 +0x50 位 0x400000）下，移动和转向与原版相同，手动释放仍然有效。
 
