@@ -36,10 +36,10 @@ void* Object(unsigned va) { return *static_cast<void**>(Va(va)); }
 
 // CGamePadControlComponent
 enum { kMode = 0x80, kBlock = 0xa4, kLook = 0xe4, kLookToggle = 0x10c, kStickX = 0x1a0, kStickY = 0x1a4, kLookX = 0x1b0, kKeyTurn = 0x1bc,
-       kControls = 0x1d0, kTimeLeft = 0x1d8, kWalkWay = 0x230, kPadEntity = 0x248 };
+       kControls = 0x1d0, kTimeLeft = 0x1d8, kWalkWay = 0x230, kMoveMode = 0x23c, kPadEntity = 0x248 };
 constexpr unsigned kLookAllowed = 4;  // kControls：战斗中游戏清掉它 / the game clears it in combat
 // 角色 / character
-enum { kOwner = 0x10, kName = 0x38, kNode = 0x44, kBody = 0x4c, kMovement = 0x80, kTurning = 0x8c, kArbiter = 0x90, kTargeter = 0xac };
+enum { kOwner = 0x10, kName = 0x38, kNode = 0x44, kBody = 0x4c, kMovement = 0x80, kTurning = 0x8c, kArbiter = 0x90, kTargeter = 0xac, kSkill = 0xd8 };
 enum { kPosition = 0x18, kFacing = 0x50 };                        // 节点 / node
 enum { kStates = 0x50, kWeapon = 0x58, kLocks = 0x60 };           // CCharacterArbiter
 enum { kTarget = 0x54, kKinds = 0x7c, kFlags = 0x84 };  // CTargeter
@@ -419,6 +419,13 @@ int __stdcall OnInReach(void* targeter, void* entity, float range, float angle) 
     return g_in_reach(targeter, entity, range, angle);
 }
 
+// 正在放技能，包括剑刃之舞那样由技能脚本让左摇杆直接移动角色的（+0x23c）
+// A skill is in use, or its script lets the left stick move the character directly (+0x23c), as in Blade Dance.
+bool InSkill(void* pad, void* entity) {
+    void* skill = At<void*>(entity, kSkill);
+    return At<int>(pad, kMoveMode) != 0 || (skill && At<BYTE>(skill, 0x6c));
+}
+
 bool Held(void* pad, int button) { return At<int>(pad, button) == 1 || At<int>(pad, button) == 2; }
 
 // 代替 0x4285c4 处对 0x428b00 的调用：玩家操作角色时每帧一次
@@ -530,6 +537,9 @@ void __stdcall OnWalk(void* pad, float seconds) {
     void* target = Locked(entity);
     void* arbiter = At<void*>(entity, kArbiter);
     if (!target || (At<DWORD>(arbiter, kStates) & kScripted) || (At<BYTE>(arbiter, kLocks) & 1)) return g_walk(pad, seconds);
+    // 放技能时左摇杆和朝向归游戏，锁定、镜头和换目标照旧
+    // During a skill the left stick and the facing are the game's; the lock, the camera and switching go on.
+    if (InSkill(pad, entity)) return g_walk(pad, seconds);
     float to[3] = {};
     const float distance = Way(entity, target, &to[0], &to[2]);
     const float turn = At<float>(pad, kKeyTurn);
@@ -1051,6 +1061,6 @@ extern "C" __declspec(dllexport) BOOL __cdecl SudekiFixModInit(const SudekiFixAp
     }
     AddOptions();
     api->add_frame_callback(&OnFrame, nullptr);
-    api->log("lock on 1.3: ready, %s, camera %d, first person %d, marker %d", g_enabled ? "on" : "off", g_follow, g_first, g_marker);
+    api->log("lock on 1.4: ready, %s, camera %d, first person %d, marker %d", g_enabled ? "on" : "off", g_follow, g_first, g_marker);
     return TRUE;
 }

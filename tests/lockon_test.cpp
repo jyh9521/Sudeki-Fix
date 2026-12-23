@@ -318,9 +318,9 @@ int wmain(int argc, wchar_t** argv) {
     TestWrite(Va(0x4b9680), &first, 1);
     g_log.clear();
 
-    if (!alone) CHECK(LoadOther(L"combo_assist.dll"));
+    if (!alone) CHECK(LoadOther(L"combo_assist.dll") && LoadOther(L"companion_skills.dll"));
     if (last) CHECK(LoadOther(L"skill_aim.dll") && LoadOther(L"walk_speed.dll"));
-    CHECK(SudekiFixModInit(&api) && g_options == 4 && Logged("lock on 1.3: ready"));
+    CHECK(SudekiFixModInit(&api) && g_options == 4 && Logged("lock on 1.4: ready"));
     if (!alone && !last) CHECK(LoadOther(L"skill_aim.dll") && LoadOther(L"walk_speed.dll"));
     if (!alone) CHECK(Logged("skill aim 1.") && Logged(": ready, right stick") && !Logged("unexpected") && !Logged("OFF"));
 
@@ -337,6 +337,8 @@ int wmain(int argc, wchar_t** argv) {
     VirtualProtect(Va(0x7c0000), 0x4a000, PAGE_READWRITE, &old);
     Put(0x69a2b0, &Normalize), Put(0x69a2b4, &TransformCoord), Put(0x69a2b8, &RotationAxis), Put(0x69a268, &PadState);
     Jump(0x510d40, &Ret4Stub);
+    BYTE buttons_code[5];
+    memcpy(buttons_code, Va(0x4286c0), 5);
     Jump(0x4286c0, &Ret4Stub);
     Jump(0x408690, &DeliverStub);
     Jump(0x4dbc20, &FalseStub);
@@ -374,7 +376,7 @@ int wmain(int argc, wchar_t** argv) {
     At<void*>(pad, kPadEntity) = hero.entity;
     for (Being* p : {&hero, &partner}) At<DWORD>(p->arbiter, kStates) = 2, p->arbiter[kWeapon] = 0x10, p->arbiter[kLocks] = 2;
     At<void*>(hero.skill, 0x3c + 2 * 4) = info;
-    At<int>(info, 0xc) = 5, At<int>(hero.skill, 0x70) = 2;
+    At<int>(info, 0xc) = 3, At<int>(hero.skill, 0x70) = 2;
     // The game's own camera values: 35 and 39 degrees per second times -3.5.
     At<float>(g_data, kNear) = 6, At<float>(g_data, kFar) = 10;
     At<float>(g_data, kSpeedNear) = 35 * kDegree, At<float>(g_data, kSpeedFar) = 39 * kDegree, At<float>(g_data, kUserScale) = -3.5f;
@@ -386,7 +388,9 @@ int wmain(int argc, wchar_t** argv) {
     float& time_left = At<float>(pad, kTimeLeft);
     DWORD& states = At<DWORD>(hero.arbiter, kStates);
     BYTE state[0x20] = {};
+    bool spinning = false;  // another animation than walking
     auto frame = [&] {
+        for (int i = 0; i < 3; ++i) At<float>(hero.move, 0x34 + i * 4) = 0;
         At<float>(state, 0xc) = dt;
         const float* f = &At<float>(g_view_node, kNodeForward);
         float* m = &At<float>(pad, 0x1f0);
@@ -400,8 +404,7 @@ int wmain(int argc, wchar_t** argv) {
             Rotate(x, z, std::clamp(Angle(x, z, wanted[0], wanted[2]), -540 * kDegree * dt, 540 * kDegree * dt));
             hero.Face(x, z);
         }
-        for (int i = 0; i < 3; ++i) At<float>(hero.move, 0x34 + i * 4) = 0;
-        float step[3] = {0, 0, speed * 3 * dt};
+        float step[3] = {0, 0, spinning ? 0 : speed * 3 * dt};
         Animate(hero.move, step);
         hero.Place(hero.X() + At<float>(hero.move, 0x34), hero.Z() + At<float>(hero.move, 0x3c));
         reinterpret_cast<CameraFn>(static_cast<void**>(Va(kCameras[1]))[3])(self, g_view, g_data, dt);
@@ -668,7 +671,121 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(target() == a.entity);                                     // the stick still pushed is not a flick
     CHECK(off(a, hero.Facing()) < 1);
 
+    // Blade Dance of Tal (2 m a second) and Buki's counterpart (3 m a second):
+    // their scripts let the left stick move the spinning character, with the
+    // two functions called here. Locked on or not makes no difference.
+    auto direct = [&](int mode, float metres) {
+        void* self_pad = pad;
+        reinterpret_cast<void(__thiscall*)(void*, int)>(Va(0x429330))(self_pad, mode);
+        reinterpret_cast<void(__thiscall*)(void*, float)>(Va(0x429350))(self_pad, metres);
+    };
+    for (const char* name : {"PC_Tal", "PC_Buki"}) {
+        const float metres = !strcmp(name, "PC_Tal") ? 2.0f : 3.0f;
+        hero.name.text = name;
+        for (int fps : {30, 60, 144}) for (bool locked : {false, true}) for (int way = 0; way < 4; ++way) {
+            dt = 1.0f / fps;
+            reset();
+            if (locked) button(0x3c);
+            CHECK((target() == a.entity) == locked);
+            hero.skill[0x6c] = 1, spinning = true, direct(1, metres);
+            const float stick[2] = {way == 0 ? 1.0f : way == 1 ? -1.0f : 0.0f, way == 2 ? 1.0f : way == 3 ? -1.0f : 0.0f};
+            left(stick[0], stick[1]);
+            const float facing[] = {hero.Facing()[0], hero.Facing()[2]};
+            float moved = 0, worst = 0;
+            for (int i = 0; i < fps; ++i) {
+                float want[3];
+                const float f[] = {ahead[0], ahead[2]};
+                const float x = hero.X(), z = hero.Z();
+                frame();
+                want[0] = stick[0] * -f[1] + stick[1] * f[0], want[2] = stick[0] * f[0] + stick[1] * f[1];
+                const float dx = hero.X() - x, dz = hero.Z() - z;
+                moved += std::hypot(dx, dz);
+                worst = std::max(worst, std::hypot(dx - want[0] * metres * dt, dz - want[2] * metres * dt));
+            }
+            CHECK(std::fabs(moved - metres) < 0.01f && worst < 0.002f);
+            CHECK(hero.Facing()[0] == facing[0] && hero.Facing()[2] == facing[1]);
+            CHECK((target() == a.entity) == locked);
+            // Afterwards it circles the enemy again.
+            hero.skill[0x6c] = 0, spinning = false, direct(0, metres);
+            left(0, 0), run(0.7f);
+            CHECK(!locked || off(a, hero.Facing()) < 2);
+        }
+    }
+    dt = 1.0f / 60;
+    hero.name.text = "PC_Tal";
+    // Any other skill: the character is not turned to the locked enemy while it lasts.
+    reset();
+    button(0x3c);
+    hero.skill[0x6c] = 1, spinning = true;
+    hero.Face(1, 0), At<float>(hero.turning, 0x3c) = 1, At<float>(hero.turning, 0x44) = 0;
+    run(0.5f);
+    CHECK(hero.Facing()[0] > 0.999f && target() == a.entity);
+    hero.skill[0x6c] = 0, spinning = false, run(0.5f);
+    CHECK(off(a, hero.Facing()) < 1);
+
+    // Blocking around a combo, with the game's own handling of the buttons
+    // (0x4286c0, 0x4db0e0, 0x4daca0): the same with and without the mods. Tal's
+    // and Buki's finishers cannot be interrupted, their first two hits can. The
+    // game tries to block only when the button changes, so a press during a
+    // finisher is lost for as long as it is held.
+    {
+        static BYTE block[0x40], combos[0x100], move[0x80], cameras[0x40], camera_list[0x80];
+        void* const old_manager = *static_cast<void**>(Va(0x809d7c));
+        At<void*>(cameras, 0x20) = camera_list;
+        *static_cast<void**>(Va(0x809d7c)) = cameras;
+        TestWrite(Va(0x4286c0), buttons_code, 5);
+        At<void*>(hero.entity, 0xb4) = block, At<void*>(hero.entity, 0xb8) = combos;
+        At<void*>(combos, 0x10) = hero.entity;
+        hero.arbiter[kWeapon] = 0x12;
+        int& blocking = At<int>(block, 0x18);
+        auto hold = [&](bool on) { g_queue.push_back({0x31, 0, on, on ? 1.0f : 0.0f, 0, 0, 0}); };
+        auto attack = [&](bool on, bool finisher) {
+            states = on ? 2 | 0x1000 : 2;
+            At<void*>(combos, 0xa8) = on ? move : nullptr, combos[0xb1] = 0x20;
+            move[0x66] = finisher ? 0 : 3;
+        };
+        for (bool locked : {false, true}) {
+            auto begin = [&] {
+                hold(false), attack(false, false), run(0.1f);
+                reset(), run(0.1f);
+                if (locked) button(0x3c);
+                blocking = 0;
+                CHECK(At<int>(pad, kBlock) == 0 && (target() == a.entity) == locked);
+            };
+            begin();
+            hold(true), frame();
+            CHECK(blocking == 1);
+            hold(false), run(0.1f);
+            CHECK(blocking == 7);
+            // Hits 1 and 2
+            begin();
+            attack(true, false), run(0.1f), hold(true);
+            At<void*>(hero.entity, 0x94) = nullptr, frame(), At<void*>(hero.entity, 0x94) = hero.animation;  // no animation to stop
+            CHECK(blocking == 1);
+            // The finisher: not during it, not afterwards while held, but with a new press.
+            begin();
+            attack(true, true), run(0.2f), hold(true), run(0.4f);
+            CHECK(blocking == 0);
+            attack(false, false), run(0.5f);
+            CHECK(blocking == 0);
+            hold(false), run(0.1f), blocking = 0;
+            hold(true), frame();
+            CHECK(blocking == 1);
+            // After a skill at once
+            begin();
+            hero.skill[0x6c] = 1, run(0.3f), hero.skill[0x6c] = 0, frame();
+            hold(true), frame();
+            CHECK(blocking == 1);
+        }
+        hold(false), attack(false, false), run(0.1f), reset();
+        At<void*>(hero.entity, 0xb4) = At<void*>(hero.entity, 0xb8) = nullptr;
+        hero.arbiter[kWeapon] = 0x10;
+        *static_cast<void**>(Va(0x809d7c)) = old_manager;
+        Jump(0x4286c0, &Ret4Stub);
+    }
+
     // ------------------------------------------------------ first person
+    g_log_lines = 200;
     HMODULE d3dx = LoadLibraryW(L"d3dx9_30.dll");
     if (!d3dx) {
         printf("SKIP first person and marker: no d3dx9_30.dll\n");

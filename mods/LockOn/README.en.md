@@ -25,7 +25,7 @@ On a keyboard, use either of the first person keys (hold or toggle).
 
 ## Installation
 
-Requires the English GOG version of Sudeki and SudekiFix 0.10.1 or later. Extract `LockOn-1.3.zip` into the game folder, next to `SUDEKI.exe`. It works together with Combo Assist, Skill Aim and Walk Speed.
+Requires the English GOG version of Sudeki and SudekiFix 0.10.1 or later. Extract `LockOn-1.4.zip` into the game folder, next to `SUDEKI.exe`. It works together with Combo Assist, Skill Aim and Walk Speed.
 
 To uninstall, delete the folder `SudekiFix\mods\LockOn`.
 
@@ -43,11 +43,11 @@ Under OPTIONS → Sudeki-Fix Options → Mod Options, effective at once:
 ## Notes
 
 - The game has no animations for walking sideways or backwards, so the feet seem to slide while circling or backing away.
-- While a skill waits for its direction the sticks belong to the game or to Skill Aim. The lock continues afterwards.
+- While a skill waits for its direction the sticks belong to the game or to Skill Aim. The lock continues afterwards. During a skill the left stick and the facing are the game's too, so spinning skills such as Blade Dance can be moved as usual.
 - Some boss fights use a camera of their own, which may not follow.
 
 ## Status
 
-In testing, not released yet. The lock of the melee characters and the marker work in actual play. The lock in first person never worked in 1.2; version 1.3 fixes it and has passed offline tests that run the game's own code, but it has not been confirmed in actual play. Please report problems under [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) and attach `SudekiFix\SudekiFix.log`: its lines with `lock on` say whether the mod is on, and why each lock started, failed, changed or ended.
+In testing, not released yet. The lock of the melee characters and the marker work in actual play. The lock in first person never worked in 1.2; version 1.3 fixed it. Version 1.4 fixes Blade Dance, which only spun on the spot while locked on. It has passed offline tests that run the game's own code, but has not been confirmed in actual play. Please report problems under [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) and attach `SudekiFix\SudekiFix.log`: its lines with `lock on` say whether the mod is on, and why each lock started, failed, changed or ended.
 
 The technical background is in [docs/LOCKON.md](../../docs/LOCKON.md) (in Chinese).
