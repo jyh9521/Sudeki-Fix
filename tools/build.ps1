@@ -63,6 +63,10 @@ if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /LD /utf-8 /Brepro /I"$root\include" "$root\mods\LockOn\lock_on.cpp" /Fo"$output\test\\" /link /OUT:"$output\lock_on.dll" /INCREMENTAL:NO /Brepro
 if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro /I"$root\include" "$root\tests\lockon_test.cpp" /Fo"$output\test\\" /link /OUT:"$output\lockon_test.exe" /INCREMENTAL:NO /Brepro
+if errorlevel 1 exit /b 1
+cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /LD /utf-8 /Brepro /I"$root\include" "$root\mods\CompanionSkills\companion_skills.cpp" /Fo"$output\test\\" /link /OUT:"$output\companion_skills.dll" /INCREMENTAL:NO /Brepro
+if errorlevel 1 exit /b 1
+cl /nologo /std:c++17 /W4 /WX /O2 /MT /EHsc /utf-8 /Brepro /I"$root\include" "$root\tests\companion_test.cpp" /Fo"$output\test\\" /link /OUT:"$output\companion_test.exe" /INCREMENTAL:NO /Brepro
 exit /b %errorlevel%
 "@
 [IO.File]::WriteAllText((Join-Path $output 'compile.cmd'), $build, [Text.Encoding]::ASCII)

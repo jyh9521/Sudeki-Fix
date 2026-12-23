@@ -1,0 +1,47 @@
+# Companion Skills
+
+[简体中文](README.md)
+
+In the original game companions only move and use basic attacks; skills are up to the player. With this mod the characters you do not control use skills they have learned during combat:
+
+- Attack skills when enemies stand together or a boss is near. The companion stops, turns to the target and then uses the skill, and does not use it when it would hit nobody.
+- Ailish heals when somebody is low on health and revives those who have fallen.
+- Against several or strong enemies they give the party positive effects, unless the party has them already.
+- Skills cost SP as usual, and some SP are kept. Each companion waits a while after a skill, and only one of them uses a skill at a time.
+- The skills of companions come without slow motion and close-ups, do not lock your controls and do not hide the HUD. You can use a skill of your own meanwhile. Your own skills are exactly as before.
+
+The character you control never uses skills by itself. When you switch characters, a skill that has not started is cancelled; one that has started is finished before you take over.
+
+## Installation
+
+Requires the English GOG version of Sudeki and SudekiFix 0.10.1 or later. Extract `CompanionSkills-1.0.zip` into the game folder, next to `SUDEKI.exe`. It works together with Combo Assist, Skill Aim, Lock On and Walk Speed.
+
+To uninstall, delete the folder `SudekiFix\mods\CompanionSkills`.
+
+## Settings
+
+Companions Use Skills under OPTIONS → Sudeki-Fix Options → Mod Options, effective at once:
+
+| Level | When skills are used | SP kept | Between two skills of one companion |
+|---|---|---|---|
+| Off | As in the original | | |
+| Conservative | When they hit two or more enemies, a leader or a boss | 40% | 20 seconds or more |
+| Active (default) | Whenever there is a good target | 10% | 9 seconds or more |
+
+Healing may use the SP that are kept, and nothing is kept when SP are nearly full. `Enabled=0` in `mod.ini` turns the whole mod off.
+
+The game's own companion tactics still count: a companion told to retreat uses no attack skills, only healing and positive effects.
+
+## Skills they do not use
+
+- The spinning attacks of Tal and Buki, which the player steers with the stick.
+- Buki's skill that slows time, because it changes the speed of the whole game.
+- Buki's summon is only used at the Active level.
+
+The mod is only about skills. How companions move, attack, block and dodge is unchanged.
+
+## Status
+
+In testing, not released yet. Version 1.0 has passed offline tests, but has not been confirmed in actual play. Please report problems under [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) and attach `SudekiFix\SudekiFix.log`: its lines with `companion skills` say whether the mod is on, and who used which skill for how many SP.
+
+The technical background is in [docs/COMPANIONSKILLS.md](../../docs/COMPANIONSKILLS.md) (in Chinese).
