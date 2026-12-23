@@ -93,6 +93,10 @@ Config ReadConfig(const std::wstring& ini) {
     c.vertical_look = ReadInt(ini, L"Camera", L"VerticalLook", d.vertical_look);
     c.vertical_invert = ReadInt(ini, L"Camera", L"VerticalInvert", d.vertical_invert);
     c.vertical_speed = ReadInt(ini, L"Camera", L"VerticalSpeed", d.vertical_speed);
+    c.horizontal_speed = ReadInt(ini, L"Camera", L"HorizontalSpeed", d.horizontal_speed);
+    c.aim_horizontal = ReadInt(ini, L"Camera", L"AimHorizontalSpeed", d.aim_horizontal);
+    c.aim_vertical = ReadInt(ini, L"Camera", L"AimVerticalSpeed", d.aim_vertical);
+    c.aim_smooth = ReadInt(ini, L"Camera", L"AimSmooth", d.aim_smooth);
     c.ui_proportions = ReadInt(ini, L"Interface", L"Proportions", d.ui_proportions);
     c.ui_size = ReadInt(ini, L"Interface", L"Size", d.ui_size);
     c.skip_intro = ReadInt(ini, L"Startup", L"SkipIntro", d.skip_intro);
@@ -131,6 +135,10 @@ bool WriteConfig(const std::wstring& ini, const Config& c) {
     put_int(L"Camera", L"VerticalLook", old.vertical_look, c.vertical_look);
     put_int(L"Camera", L"VerticalInvert", old.vertical_invert, c.vertical_invert);
     put_int(L"Camera", L"VerticalSpeed", old.vertical_speed, c.vertical_speed);
+    put_int(L"Camera", L"HorizontalSpeed", old.horizontal_speed, c.horizontal_speed);
+    put_int(L"Camera", L"AimHorizontalSpeed", old.aim_horizontal, c.aim_horizontal);
+    put_int(L"Camera", L"AimVerticalSpeed", old.aim_vertical, c.aim_vertical);
+    put_int(L"Camera", L"AimSmooth", old.aim_smooth, c.aim_smooth);
     put_int(L"Interface", L"Proportions", old.ui_proportions, c.ui_proportions);
     put_int(L"Interface", L"Size", old.ui_size, c.ui_size);
     put_int(L"Startup", L"SkipIntro", old.skip_intro, c.skip_intro);
@@ -148,6 +156,7 @@ void LoadConfig() {
         g_cfg.fov, g_cfg.camera_distance, g_cfg.subtitles, g_cfg.relax_audio_cap, g_cfg.mods);
     Log("config: supersampling=%d interface=%d/%d skip_intro=%d camera_collision=%d vertical_look=%d/%d/%d brightness=%d", g_cfg.super_sampling, g_cfg.ui_proportions, g_cfg.ui_size,
         g_cfg.skip_intro, g_cfg.camera_collision, g_cfg.vertical_look, g_cfg.vertical_invert, g_cfg.vertical_speed, g_cfg.brightness);
+    Log("config: horizontal=%d aim=%d/%d smooth=%d", g_cfg.horizontal_speed, g_cfg.aim_horizontal, g_cfg.aim_vertical, g_cfg.aim_smooth);
     LoadKeyMap(ini);
 }
 
@@ -157,6 +166,8 @@ bool BytesMatch(uintptr_t address, const void* bytes, size_t size) {
     if (!VirtualQuery(reinterpret_cast<void*>(address), &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT) return false;
     return memcmp(reinterpret_cast<void*>(address), bytes, size) == 0;
 }
+
+bool g_right_stick, g_mouse_look;
 
 uintptr_t g_image_base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
 
@@ -204,6 +215,8 @@ bool CheckVoiceCode() { return CheckFeature(game::kVoiceSignatures, "no subtitle
 bool CheckCameraSpringCode() { return CheckFeature(game::kCameraSpringSignatures, "camera springs left to the game"); }
 bool CheckCameraCollisionCode() { return CheckFeature(game::kCameraCollisionSignatures, "camera may go into walls as in the original"); }
 bool CheckCameraTiltCode() { return CheckFeature(game::kCameraTiltSignatures, "right stick and mouse zoom as in the original"); }
+bool CheckCameraTurnCode() { return CheckFeature(game::kCameraTurnSignatures, "left and right speed left to the game"); }
+bool CheckAimCode() { return CheckFeature(game::kAimSignatures, "aiming left to the game"); }
 bool CheckUiCode() { return CheckFeature(game::kUiSignatures, "interface left to the game"); }
 bool CheckCameraCode() { return CheckFeature(game::kCameraSignatures, "cameras left to the game"); }
 

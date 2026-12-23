@@ -8,7 +8,7 @@
 
 #include "../include/sudekifix_api.h"
 
-#define SUDEKIFIX_VERSION "0.14.2"
+#define SUDEKIFIX_VERSION "0.15.0"
 
 namespace sfx {
 
@@ -33,6 +33,10 @@ struct Config {
     int vertical_look = 1;      // 1: right stick and mouse tilt the camera, 0: they zoom
     int vertical_invert = 0;    // 1: stick up looks down
     int vertical_speed = 100;   // percent, 10 to 500
+    int horizontal_speed = 100; // the same for left and right
+    int aim_horizontal = 100;   // first person with a controller, percent, 10 to 300
+    int aim_vertical = 100;
+    int aim_smooth = 0;         // 1: even response, 0: the game's
     // [Interface]
     int ui_proportions = 1;     // 0: stretched to the screen like the original
     int ui_size = 100;          // percent, 50 to 100
@@ -58,6 +62,10 @@ bool WriteConfig(const std::wstring& ini, const Config& c);
 std::wstring IniPath();
 void Log(const char* fmt, ...);
 
+// What turned the view last; the speeds for aiming are for controllers.
+extern bool g_right_stick;        // the right stick is pushed now
+extern bool g_mouse_look;         // it was the mouse
+
 // ------------------------------------------------------------------- hooks
 void* HookImport(HMODULE module, const char* dll, const char* function, void* replacement);
 void* HookVtable(void* object, int index, void* replacement);
@@ -77,6 +85,8 @@ bool CheckCameraCode();
 bool CheckCameraSpringCode();
 bool CheckCameraCollisionCode();
 bool CheckCameraTiltCode();
+bool CheckCameraTurnCode();
+bool CheckAimCode();
 bool CheckVoiceCode();
 bool CheckUiCode();
 void InstallDisplay();

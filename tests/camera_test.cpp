@@ -100,10 +100,11 @@ static bool Near(double a, double b) { return std::fabs(a - b) < 0.01; }
 // Stand-ins for the game's update of a follow camera and for its sweep.
 static void* g_node;
 static float g_wanted[3], g_seen[3];
-static float g_zoom_seen, g_view_seen[12];
+static float g_zoom_seen, g_yaw_seen, g_view_seen[12];
 static void __fastcall FakeUpdate(void*, void*, void* camera, void* data, float) {
     float* place = &At<float>(g_node, 0xc0);
     g_zoom_seen = At<float>(camera, 0x68);
+    g_yaw_seen = At<float>(camera, 0x64);
     memcpy(g_view_seen, &At<float>(g_node, 0x90), sizeof(g_view_seen));
     for (int i = 0; i < 3; ++i) g_seen[i] = place[i], place[i] = g_wanted[i];
     --At<uint32_t>(data, 4);
@@ -470,7 +471,21 @@ int wmain(int argc, wchar_t** argv) {
         tilt(-1, 0.7f, 30, 1.0f / 60);
         CHECK(at(place, 10, 3.2, 14) && same_view(view) && g_zoom_seen == 0.7f && At<float>(cam, 0x68) == 0.7f);
         CHECK(At<uint32_t>(data, 4) == 100);
-        g_cfg.vertical_look = 1;
+
+        // Left and right: the game turns by its own input, scaled.
+        for (int look : {0, 1}) {
+            g_cfg.vertical_look = look;
+            At<float>(cam, 0x64) = 0.6f;
+            for (int percent : {100, 25, 400, 1, 9999}) {
+                g_cfg.horizontal_speed = percent;
+                reset();
+                tilt(0, 0, 1, 1.0f / 60);
+                const float scale = percent == 1 ? 0.1f : percent == 9999 ? 5.0f : percent / 100.0f;
+                CHECK(std::fabs(g_yaw_seen - 0.6f * scale) < 1e-6f && At<float>(cam, 0x64) == 0.6f);
+            }
+        }
+        g_cfg.horizontal_speed = 100;
+        At<float>(cam, 0x64) = 0;
     }
 
     if (g_failed) {

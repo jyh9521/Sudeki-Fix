@@ -290,6 +290,35 @@ static void ConnectInput() {
     void* device = nullptr;
     reinterpret_cast<HRESULT(STDMETHODCALLTYPE*)(void*, REFGUID, void**, void*)>(g_input_vt[3])(&g_input, kKeyboard, &device, nullptr);
 }
+// The view was turned with the mouse: only when it moves, and not while the
+// right stick is pushed.
+static void* g_mouse_vt[32];
+static void** g_mouse_device = g_mouse_vt;
+static LONG g_mouse[4];
+static HRESULT STDMETHODCALLTYPE FakeMouse(void*, DWORD size, void* out) { memcpy(out, g_mouse, size); return S_OK; }
+static HRESULT STDMETHODCALLTYPE FakeCreateMouse(void*, REFGUID, void** out, void*) { *out = &g_mouse_device; return S_OK; }
+static void CheckMouseLook() {
+    static const GUID mouse = {0x6F1D2B60, 0xD5A0, 0x11CF, {0xBF, 0xC7, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00}};
+    void* const keep = g_input_vt[3];
+    g_input_vt[3] = reinterpret_cast<void*>(&FakeCreateMouse);
+    g_mouse_vt[9] = reinterpret_cast<void*>(&FakeMouse);
+    g_mouse_vt[10] = reinterpret_cast<void*>(&FakeData);
+    HookDirectInput(&g_input);
+    void* device = nullptr;
+    reinterpret_cast<HRESULT(STDMETHODCALLTYPE*)(void*, REFGUID, void**, void*)>(g_input_vt[3])(&g_input, mouse, &device, nullptr);
+    auto moved = [&](LONG x, LONG y, LONG wheel, bool stick) {
+        g_mouse[0] = x, g_mouse[1] = y, g_mouse[2] = wheel;
+        g_mouse_look = false;
+        g_right_stick = stick;
+        LONG seen[4];
+        reinterpret_cast<HRESULT(STDMETHODCALLTYPE*)(void*, DWORD, void*)>(g_mouse_vt[9])(&g_mouse_device, 16, seen);
+        g_right_stick = false;
+        return g_mouse_look && seen[0] == x && seen[1] == y;
+    };
+    CHECK(moved(1, 0, 0, false) && moved(0, -5, 0, false));
+    CHECK(!moved(0, 0, 120, false) && !moved(0, 0, 0, false) && !moved(9, 9, 0, true));
+    g_input_vt[3] = keep;
+}
 // What the game sees of the keyboard while these keys are held; one frame.
 static std::vector<BYTE> Frame(std::vector<int> held) {
     memset(g_held_keys, 0, sizeof(g_held_keys));
@@ -400,8 +429,8 @@ int wmain(int argc, wchar_t** argv) {
     // Confirming it opens the settings page.
     const int applied = g_applied;
     Press(kAccept);
-    CHECK(At<int>(g_menu.data(), 0x4c) == 3 && g_applied == applied && SelectedRow() == 0 && Entries() == 23);
-    CHECK(RowName(0) == L"Window Mode (restart)" && RowName(19) == L"Custom Keys" && RowName(20) == L"Custom Controller Buttons" && RowName(5) == L"Shadow Resolution");
+    CHECK(At<int>(g_menu.data(), 0x4c) == 3 && g_applied == applied && SelectedRow() == 0 && Entries() == 27);
+    CHECK(RowName(0) == L"Window Mode (restart)" && RowName(23) == L"Custom Keys" && RowName(24) == L"Custom Controller Buttons" && RowName(5) == L"Shadow Resolution");
     CHECK(Value(0) == L"Borderless" && Value(1) == L"Desktop" && Value(2) == L"4x" && Value(3) == L"Off" && Value(4) == L"16x");
     CHECK(Value(5) == L"4096" && Value(6) == L"100%" && Value(8) == L"60");
     for (int i = 0; i < 9; ++i) CHECK(!SliderShown(i) && TextShown(i));
@@ -445,7 +474,8 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(Value(8) == L"1.50x");
     Press(kLeft, 3);
     CHECK(Value(8) == L"0.75x");
-    CHECK(RowName(11) == L"Camera Collision" && RowName(12) == L"Look Up and Down" && RowName(13) == L"Up/Down Camera Speed" && RowName(14) == L"Invert Camera Up/Down");
+    CHECK(RowName(11) == L"Camera Collision" && RowName(12) == L"3rd Person Look Up/Down" && RowName(13) == L"3rd Person Turn Speed" && RowName(14) == L"3rd Person Up/Down Speed" && RowName(15) == L"Invert 3rd Person Up/Down");
+    CHECK(RowName(16) == L"1st Person Turn Speed" && RowName(17) == L"1st Person Up/Down Speed" && RowName(18) == L"1st Person Smooth Aim");
     Press(kDown);
     CHECK(Value(8) == L"On");
     Press(kRight);
@@ -454,6 +484,10 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(Value(8) == L"On");
     Press(kRight);
     CHECK(Value(8) == L"Off");
+    Press(kDown);
+    CHECK(Value(8) == L"100%");
+    Press(kLeft);
+    CHECK(Value(8) == L"75%");
     Press(kDown);
     CHECK(Value(8) == L"100%");
     Press(kRight, 2);
@@ -463,7 +497,19 @@ int wmain(int argc, wchar_t** argv) {
     Press(kRight);
     CHECK(Value(8) == L"On");
     Press(kDown);
-    CHECK(FirstRow() == 7 && Value(8) == L"Centred");
+    CHECK(Value(8) == L"100%");
+    Press(kLeft, 6);
+    CHECK(Value(8) == L"40%");
+    Press(kDown);
+    CHECK(Value(8) == L"100%");
+    Press(kRight, 4);  // around the end
+    CHECK(Value(8) == L"10%");
+    Press(kDown);
+    CHECK(Value(8) == L"Off");
+    Press(kRight);
+    CHECK(Value(8) == L"On");
+    Press(kDown);
+    CHECK(FirstRow() == 11 && Value(8) == L"Centred");
     Press(kRight);
     CHECK(Value(8) == L"Stretched");
     Press(kDown);
@@ -471,7 +517,7 @@ int wmain(int argc, wchar_t** argv) {
     Press(kLeft);
     CHECK(Value(8) == L"90%");
     Press(kDown);
-    CHECK(FirstRow() == 9 && Value(8) == L"Medium");
+    CHECK(FirstRow() == 13 && Value(8) == L"Medium");
     Press(kRight);
     CHECK(Value(8) == L"Large");
     Press(kRight);
@@ -484,6 +530,9 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(ReadConfig(ini).fov == 75 && g_cfg.fov == 75 && ReadConfig(ini).camera_distance == 75 && g_cfg.camera_distance == 75);
     CHECK(ReadConfig(ini).camera_collision == 0 && g_cfg.camera_collision == 0 && ReadConfig(ini).vertical_look == 0 && g_cfg.vertical_look == 0);
     CHECK(ReadConfig(ini).vertical_speed == 150 && g_cfg.vertical_speed == 150);
+    CHECK(ReadConfig(ini).horizontal_speed == 75 && g_cfg.horizontal_speed == 75);
+    CHECK(ReadConfig(ini).aim_horizontal == 40 && g_cfg.aim_horizontal == 40 && ReadConfig(ini).aim_vertical == 10 && g_cfg.aim_vertical == 10);
+    CHECK(ReadConfig(ini).aim_smooth == 1 && g_cfg.aim_smooth == 1);
     CHECK(ReadConfig(ini).vertical_invert == 1 && g_cfg.vertical_invert == 1);
     CHECK(ReadConfig(ini).brightness == 150 && g_cfg.brightness == 150);
     CHECK(ReadConfig(ini).subtitles == 0 && g_cfg.subtitles == 0);
@@ -501,9 +550,9 @@ int wmain(int argc, wchar_t** argv) {
 
     // The key page is one scrolling list, opened from the settings page.
     Press(kAccept);
-    Press(kDown, 19);
+    Press(kDown, 23);
     Press(kRight);
-    CHECK(Entries() == 23 && Value(8) == L"Custom");  // G=H is in the file
+    CHECK(Entries() == 27 && Value(8) == L"Custom");  // G=H is in the file
     Press(kAccept);
     CHECK(Entries() == 27 && SelectedRow() == 0 && RowName(0) == L"Move Forward" && RowName(26) == L"Quick Skill 5");
     CHECK(Value(0) == L"W" && Value(5) == L"SPACE" && Value(6) == L"MOUSE1");
@@ -544,17 +593,17 @@ int wmain(int argc, wchar_t** argv) {
     Frame({});
     CHECK(Value(0) == L"J");
     Press(kBack);
-    CHECK(Entries() == 23 && SelectedRow() == 19 && Value(8) == L"Custom");
+    CHECK(Entries() == 27 && SelectedRow() == 23 && Value(8) == L"Custom");
     Press(kAccept2);                                                       // any confirm on this row opens the keys
     CHECK(Entries() == 27);
     Press(kBack2);
     // The controller page.
     Press(kDown);
-    CHECK(SelectedRow() == 20 && Value(8) == L"Default");
+    CHECK(SelectedRow() == 24 && Value(8) == L"Default");
     Press(kRight);
-    CHECK(Entries() == 23);
+    CHECK(Entries() == 27);
     Press(kAccept);
-    CHECK(Entries() == 16 && SelectedRow() == 0 && RowName(0) == L"Normal Attack / Action" && RowName(15) == L"Quit Screen");
+    CHECK(Entries() == 16 && SelectedRow() == 0 && RowName(0) == L"Normal Attack / Action" && RowName(15) == L"Quit Screen" && RowName(4) == L"First-Person View (hold)");
     CHECK(Value(0) == L"A" && Value(4) == L"LT" && Value(8) == L"D-Pad Up");
     Press(kAccept);
     CHECK(Value(0) == L"Press a button" && g_pad_capture);
@@ -569,11 +618,11 @@ int wmain(int argc, wchar_t** argv) {
     Press(kBack);  // Esc of the keyboard
     CHECK(!g_pad_capture && Value(0) == L"RT" && Entries() == 16);
     Press(kBack);
-    CHECK(Entries() == 23 && SelectedRow() == 20 && Value(8) == L"Custom" && Value(7) == L"Custom");
+    CHECK(Entries() == 27 && SelectedRow() == 24 && Value(8) == L"Custom" && Value(7) == L"Custom");
     Press(kBack);
     CHECK(g_pad_map.target[padmap::kRT] == padmap::kA && g_pad_map.target[padmap::kA] == padmap::kRT);
     Press(kAccept);
-    Press(kDown, 20);
+    Press(kDown, 24);
     Press(kAccept);
     Press(kRestore);
     CHECK(Value(0) == L"A");
@@ -603,7 +652,7 @@ int wmain(int argc, wchar_t** argv) {
 
     // Restoring the keys turns the remapping off.
     Press(kAccept);
-    Press(kDown, 19);
+    Press(kDown, 23);
     Press(kAccept);
     Press(kRestore);
     CHECK(Value(0) == L"W");
@@ -615,7 +664,7 @@ int wmain(int argc, wchar_t** argv) {
 
     // Closing the menu any other way puts the game's page back.
     Press(kAccept);
-    Press(kDown, 19);
+    Press(kDown, 23);
     Press(kAccept);
     Press(kDown, 12);
     reinterpret_cast<void(__fastcall*)(void*, void*, int)>(MenuVtable()[6])(g_menu.data(), nullptr, 0);
@@ -654,11 +703,11 @@ int wmain(int argc, wchar_t** argv) {
         At<int>(g_menu.data(), 0x4c) = 3;
         Press(kDown, 9);
         Press(kAccept);
-        CHECK(Entries() == 24 && RowName(23) == L"Mod Options");
-        Press(kDown, 23);
-        CHECK(SelectedRow() == 23 && Value(8) == L"Open");
+        CHECK(Entries() == 28 && RowName(27) == L"Mod Options");
+        Press(kDown, 27);
+        CHECK(SelectedRow() == 27 && Value(8) == L"Open");
         Press(kRight);
-        CHECK(Entries() == 24);
+        CHECK(Entries() == 28);
         Press(kAccept);
         CHECK(Entries() == 2 && RowName(0) == L"Clock" && RowName(1) == L"Clock Size" && Value(0) == L"On" && Value(1) == L"1");
         Press(kInfo);
@@ -672,13 +721,13 @@ int wmain(int argc, wchar_t** argv) {
         Press(kLeft, 3);
         CHECK(Value(1) == L"9");                                           // wraps around
         Press(kBack);
-        CHECK(Entries() == 24 && SelectedRow() == 23);
+        CHECK(Entries() == 28 && SelectedRow() == 27);
         Press(kBack);
         CHECK(SelectedRow() == 9 && NativePageIntact());
         CHECK(GetPrivateProfileIntW(L"Settings", L"Show", -1, mod_ini.c_str()) == 0 && GetPrivateProfileIntW(L"Settings", L"Size", -1, mod_ini.c_str()) == 9);
         CHECK(changed_calls == 1 && changed_value == 0);
         Press(kAccept);
-        Press(kDown, 23);
+        Press(kDown, 27);
         Press(kAccept);
         Press(kRestore);
         CHECK(Value(0) == L"On" && Value(1) == L"1");
@@ -688,6 +737,8 @@ int wmain(int argc, wchar_t** argv) {
         PluginOptions().clear();
         DeleteFileW(mod_ini.c_str());
     }
+
+    CheckMouseLook();
 
     if (g_failed) {
         printf("%d of %d checks failed\n", g_failed, g_checks);

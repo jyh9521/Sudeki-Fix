@@ -115,8 +115,27 @@ constexpr size_t kCameraInputZoom = 0x68;            // right stick or mouse, fo
 constexpr size_t kCameraInputPitch = 0x6c;           // the same for first person
 constexpr uintptr_t kInvertPitch = 0x7c2fe3;         // byte, the game's option; when set, up is negative there
 constexpr size_t kCameraInputReturn = 0x78;          // 1 while "camera behind the character" is held
+constexpr size_t kCameraInputYaw = 0x64;             // left and right, for every camera
+constexpr size_t kCameraRecord = 0x38;               // the set it uses
+constexpr uintptr_t kCameraValue = 0x518580;         // eax = number, ecx = set
 constexpr uintptr_t kStickDirectionReturn = 0x4e8d0f; // after the calls that turn the left stick
 constexpr uintptr_t kStickStoredReturn = 0x429282;    // into a direction, the second after a camera cut
+
+// Aiming in first person (see docs/TECHNICAL.md).
+constexpr uintptr_t kSensitivity = 0x739598;         // float, the game's option, 1 at first, 0.4 after restoring the defaults
+constexpr uintptr_t kAutoAimPitch = 0x7c2f2e;        // byte, the game's option "First Person Y Auto Target"
+constexpr uintptr_t kPadControl = 0x808da4;          // CGamePadControlComponent*
+constexpr size_t kPadCharacter = 0x248;              // the character it controls
+constexpr size_t kPadStickPitch = 0x1b4;             // right stick, up and down
+constexpr size_t kCharacterTurn = 0x8c;              // CTurnController*
+constexpr size_t kCharacterArbiter = 0x90;           // CCharacterArbiter*
+constexpr uint32_t kFirstPersonTurning = 0x400000;   // its +0x50: the right stick turns the character
+constexpr uintptr_t kTurnTable = 0x6d48d4;           // CTurnController
+constexpr int kTurnUpdate = 15;                      // thiscall, stack: the time, seconds at +0xc
+constexpr uintptr_t kTurnUpdateCode = 0x4b7000;
+constexpr size_t kTurnDirection = 0x3c;
+constexpr uintptr_t kFirstPersonCameras[] = {0x6db5dc, 0x6db78c};  // combat, exploration
+constexpr uintptr_t kFirstPersonUpdateCode[] = {0x5a0260, 0x5a5290};
 
 // Window class the renderer creates (0x68d970).
 constexpr const char* kRenderWindowClass = "Render Window";
@@ -242,6 +261,30 @@ constexpr Signature kCameraTiltSignatures[] = {
     {0x55874b, {0xd9, 0x80, 0xb0, 0x00, 0x00, 0x00}, 6, 0},                    // its third row is the view
     {0x4e8d09, {0xff, 0x15, 0xb4, 0xa2, 0x69, 0x00}, 6, 2},                    // call D3DXVec3TransformCoord
     {0x42927c, {0xff, 0x15, 0xb4, 0xa2, 0x69, 0x00}, 6, 2},
+};
+constexpr Signature kCameraTurnSignatures[] = {
+    {0x47cd01, {0xd8, 0x4f, 0x64, 0xd9, 0x5c, 0x24, 0x14, 0xd9}, 8, 0},        // the third-person cameras turn by their input
+    {0x47cd61, {0xd9, 0x47, 0x64}, 3, 0},
+};
+constexpr Signature kAimSignatures[] = {
+    {0x428f75, {0xd9, 0x05, 0x98, 0x95, 0x73, 0x00}, 6, 2},                    // the option for the sensitivity
+    {0x428f8f, {0xd8, 0x8b, 0xb0, 0x01, 0x00, 0x00}, 6, 0},                    // times the stick
+    {0x429014, {0xdc, 0x0d, 0xa0, 0x3c, 0x6e, 0x00}, 6, 2},                    // times 0.03, no time
+    {0x42904b, {0xd9, 0x5e, 0x3c, 0xd9, 0xee, 0xd9, 0x5e, 0x40}, 8, 0},        // the direction to turn to
+    {0x427998, {0xd9, 0x45, 0x0c, 0xd9, 0x9f, 0x88, 0x01, 0x00}, 8, 0},        // the stick, up and down
+    {0x4b7000, {0x83, 0xec, 0x14, 0x55, 0x57, 0x8b, 0xf9, 0xd9}, 8, 0},
+    {0x4b78b0, {0xf7, 0x40, 0x50, 0x00, 0x00, 0x40, 0x00, 0x57}, 8, 0},        // turning in first person
+    {0x4b7193, {0xd9, 0x42, 0x0c, 0x51, 0xd9, 0x1c, 0x24, 0x57}, 8, 0},        // the seconds
+    {0x4e8658, {0xd9, 0x05, 0x98, 0x95, 0x73, 0x00}, 6, 2},                    // the cameras' input has it too
+    {0x5a0260, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8, 0x83, 0xec}, 8, 0},
+    {0x5a03a7, {0xd9, 0x47, 0x6c}, 3, 0},                                      // combat: up and down
+    {0x5a03c0, {0xd9, 0x47, 0x64}, 3, 0},                                      // compared with left and right
+    {0x5a03e8, {0xd9, 0x47, 0x6c, 0x68, 0x94, 0x00, 0x00, 0x00}, 8, 0},        // squared, times value 0x94
+    {0x5a0436, {0x80, 0x3d, 0x2e, 0x2f, 0x7c, 0x00, 0x00}, 7, 2},              // the option for auto-aim
+    {0x5a5290, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8, 0x83, 0xec}, 8, 0},
+    {0x5a53d0, {0xd9, 0x47, 0x64, 0xd9, 0x5c, 0x24, 0x0c, 0xd9}, 8, 0},        // exploration: both
+    {0x5a53d7, {0xd9, 0x47, 0x6c, 0xd9, 0x5c, 0x24, 0x10}, 7, 0},
+    {0x518580, {0x56, 0x8b, 0xf0, 0x57, 0x8b, 0xf9, 0x8b, 0xce}, 8, 0},
 };
 
 }  // namespace sfx::game

@@ -119,6 +119,9 @@ bool Touched(const XINPUT_GAMEPAD& p) {
            moved(p.sThumbRX) || moved(p.sThumbRY);
 }
 
+// Beyond the game's dead zone (0x5c6e50).
+bool Pushed(SHORT v) { return std::abs(static_cast<int>(v)) > 7864; }
+
 // Reads the first connected controller. Asking about an empty slot is slow,
 // so without a controller this looks only every two seconds.
 bool ReadPad(XINPUT_STATE* state) {
@@ -198,6 +201,8 @@ DWORD WINAPI My_XInputGetState(DWORD, XINPUT_STATE* state) {
     } else {
         now = {};
     }
+    g_right_stick = Pushed(now.Gamepad.sThumbRX) || Pushed(now.Gamepad.sThumbRY);
+    if (g_right_stick) g_mouse_look = false;
     if (!choosing_icons) MapButtons(&now.Gamepad);
     now.dwPacketNumber = g_packet;
     if (state) *state = now;
