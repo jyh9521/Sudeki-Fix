@@ -69,8 +69,9 @@ constexpr int kMost = 15;
 constexpr float kReach = 20, kLetGo = 22;
 // 第一人称：远程武器；准心附近才锁定 / in first person: ranged weapons, and only what is near the crosshair
 constexpr float kReachFirst = 35, kLetGoFirst = 40;
-constexpr float kNearCrosshair = 35 * kDegree, kNextCrosshair = 60 * kDegree;
+constexpr float kNearCrosshair = 45 * kDegree, kNextCrosshair = 60 * kDegree;
 constexpr float kAdjust = 9 * kDegree;            // 微调的范围 / how far the aim can be adjusted
+constexpr float kTap = 0.25f;                     // 比这短的一按会保持锁定 / a shorter press keeps the lock
 constexpr float kHardFlick = 0.85f;               // 第一人称换目标要用力拨 / in first person a flick has to be a strong one
 
 struct Ptr { void* object; void* previous; void* next; };  // 会自动清空的指针 / cleared when the object goes
@@ -99,6 +100,7 @@ struct Lock {
     float way[2];       // 朝目标、向右 / towards the target, to the right
     // 第一人称 / first person
     bool first;
+    bool kept;          // 短按：松开后仍锁定，再按才取消 / a short press: locked until the next press
     void* aimed;        // 下面的角度属于谁 / whom the angles below belong to
     bool known[2];
     float was[2];       // 上一帧目标的方向：左右、上下 / where the target was in the last frame: yaw, pitch
@@ -109,6 +111,7 @@ struct Lock {
 bool g_down;
 bool g_hunting;           // 第一人称：键还按着，继续找目标 / in first person: still held, still looking for a target
 ULONGLONG g_hunted;
+float g_held;             // 键按下多久了 / how long the button has been down
 // 每帧由 OnWalk 更新，转身和镜头各用一次 / set by OnWalk in every frame; turning and camera use it once each
 struct Aim {
     void* entity;       // null: 不在第一人称战斗中 / not in first-person combat
@@ -165,7 +168,9 @@ bool Fits(void* entity) {
 bool FitsFirst(void* entity) {
     if (!entity || !At<void*>(entity, kNode) || !At<void*>(entity, kTurning) || !At<void*>(entity, kTargeter)) return false;
     void* arbiter = At<void*>(entity, kArbiter);
-    if (!arbiter || (At<BYTE>(arbiter, kWeapon) & 0xf0) == 0x20) return false;
+    // 不看武器种类：游戏只让远程武器（0x20）进入战斗中的第一人称（0x4dba40）
+    // The kind of weapon does not matter: only ranged ones (0x20) get into first person in combat (0x4dba40).
+    if (!arbiter) return false;
     return (At<DWORD>(arbiter, kStates) & (kStrafing | kDead)) == kStrafing;
 }
 
@@ -424,10 +429,17 @@ void __stdcall OnWalk(void* pad, float seconds) {
     const bool down = Held(pad, kLook) || Held(pad, kLookToggle);
     const bool pressed = down && !g_down && !(At<DWORD>(pad, kControls) & kLookAllowed);
     g_down = down;
+    g_held = pressed ? 0 : g_held + std::clamp(seconds, 0.0f, 0.1f);
     const bool choosing = At<float>(pad, kTimeLeft) > 0;  // 正在选技能方向 / a skill waits for its direction
     const bool first = FitsFirst(entity);
     const bool possible = g_enabled && (first ? g_first > 0 && !(At<DWORD>(pad, kControls) & kLookAllowed) : Fits(entity)) && InCombat();
-    if (pressed && first && possible) g_hunting = true, g_hunted = 0;
+    if (pressed && first && possible && !g_lock.entity) g_hunting = true, g_hunted = 0;
+    if (pressed && !possible && InCombat()) {
+        void* arbiter = entity ? At<void*>(entity, kArbiter) : nullptr;
+        LogSome("lock on: %s cannot lock on now: %s (state %08X, weapon %02X)", Name(entity),
+                !g_enabled ? "turned off" : first && !g_first ? "turned off in first person" : "not in a fighting view",
+                static_cast<unsigned>(arbiter ? At<DWORD>(arbiter, kStates) : 0), arbiter ? At<BYTE>(arbiter, kWeapon) : 0);
+    }
     if (!down || !first || !possible) g_hunting = false;
     g_aim.entity = first && possible ? entity : nullptr;
     g_aim.yaw_seconds = g_aim.pitch_seconds = choosing ? 0 : std::clamp(seconds, 0.0f, 0.1f);
@@ -436,12 +448,14 @@ void __stdcall OnWalk(void* pad, float seconds) {
         if (g_lock.entity != entity) Release("another character");
         else if (!possible) Release(g_enabled ? "combat over or not possible now" : "turned off");
         else if (first != g_lock.first) Release("the view changed");
-        else if (first ? !down : pressed && !choosing) Release("button");
+        else if (first && !down && !g_lock.kept && g_held < kTap) g_lock.kept = true, Keep(entity);
+        else if (first && !g_lock.kept ? !down : pressed && !choosing) Release("button");
         else Keep(entity);
     } else if (first) {
         // 按住时一直找，准心移到敌人附近就锁定 / while held: locks on as soon as the crosshair comes near an enemy
         const ULONGLONG now = GetTickCount64();
         if (g_hunting && !choosing && now - g_hunted >= 60) {
+            const bool tried = g_hunted != 0;
             g_hunted = now;
             g_lock = {};
             g_lock.first = true;
@@ -450,6 +464,8 @@ void __stdcall OnWalk(void* pad, float seconds) {
                 float x, z;
                 const float distance = Way(entity, target, &x, &z);
                 LogSome("lock on: %s aims at %s, %.1f m", Name(entity), Name(target), distance);
+            } else if (!tried) {
+                LogSome("lock on: %s, no enemy near the crosshair", Name(entity));
             }
         }
     } else if (pressed && possible && !choosing) {
@@ -983,8 +999,8 @@ void AddOptions() {
     SudekiFixOption o = {sizeof(o)};
     o.key = "LockOn";
     o.name = zh ? L"战 斗 中 锁 定 敌 人" : L"Lock On in Combat";
-    o.info = zh ? L"战 斗 中 按 第 一 人 称 键（ 手 柄 LT） 锁 定 敌 人， 再 按 一 次 取 消。 第 一 人 称 的 角 色 要 按 住。"
-                : L"In combat the first person button (LT) locks on to an enemy, and lets go when pressed again. Hold it with the characters in first person.";
+    o.info = zh ? L"战 斗 中 按 第 一 人 称 键（ 手 柄 LT） 锁 定 敌 人， 再 按 一 次 取 消。 第 一 人 称 的 角 色 也 可 以 按 住。"
+                : L"In combat the first person button (LT) locks on to an enemy, and lets go when pressed again. In first person it can also be held.";
     o.max = o.step = o.default_value = 1;
     o.labels = kOnOff[zh];
     o.changed = &OnOption;
@@ -1003,8 +1019,8 @@ void AddOptions() {
 
     o.key = "FirstPerson";
     o.name = zh ? L"第 一 人 称 锁 定" : L"Lock On in First Person";
-    o.info = zh ? L"第 一 人 称 战 斗 中 按 住 锁 定 键， 视 角 跟 随 敌 人 的 速 度。 右 摇 杆 可 以 微 调， 用 力 左 右 推 切 换 目 标。"
-                : L"How fast the view follows the enemy while the button is held in first person. The right stick adjusts the aim; a hard push picks another target.";
+    o.info = zh ? L"第 一 人 称 战 斗 中 锁 定 时， 视 角 跟 随 敌 人 的 速 度。 右 摇 杆 可 以 微 调， 用 力 左 右 推 切 换 目 标。"
+                : L"How fast the view follows the enemy while locked on in first person. The right stick adjusts the aim; a hard push picks another target.";
     o.user = &g_first;
     g_api->add_option(g_api, &o);
 
@@ -1035,6 +1051,6 @@ extern "C" __declspec(dllexport) BOOL __cdecl SudekiFixModInit(const SudekiFixAp
     }
     AddOptions();
     api->add_frame_callback(&OnFrame, nullptr);
-    api->log("lock on 1.2: ready, %s, camera %d, first person %d, marker %d", g_enabled ? "on" : "off", g_follow, g_first, g_marker);
+    api->log("lock on 1.3: ready, %s, camera %d, first person %d, marker %d", g_enabled ? "on" : "off", g_follow, g_first, g_marker);
     return TRUE;
 }
