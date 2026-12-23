@@ -79,6 +79,7 @@ Their source code is in [mods/](mods/) in this repository. Each mod is packaged 
 | Mod | What it does | SudekiFix needed | Download |
 |---|---|---|---|
 | [Combo Assist](mods/ComboAssist/README.en.md) | Slightly early combo presses still count, the button prompt matches the real timing, and attacks pressed just before a movement ends are not lost. Damage and moves are unchanged. Not yet confirmed in actual play | 0.10.1 or later | [ComboAssist 1.0](https://github.com/jyh9521/Sudeki-Fix/releases/tag/ComboAssist-v1.0) |
+| [Walk Speed](mods/WalkSpeed/README.en.md) | Walking and running are faster outside of combat, adjustable from 100% to 200%, 150% by default. Combat keeps the original speed. Not yet confirmed in actual play | 0.10.1 or later | In testing, not released yet |
 
 The Simplified Chinese translation is also a mod: [Sudeki-CN](https://github.com/jyh9521/Sudeki-CN).
 
@@ -96,6 +97,7 @@ Requires the Visual Studio 2022 Build Tools (x86 MSVC).
 powershell -ExecutionPolicy Bypass -File tools/build.ps1           # build\dinput8.dll, the mods and the test programs
 powershell -ExecutionPolicy Bypass -File tools/package.ps1         # dist\SudekiFix-<version>.zip
 powershell -ExecutionPolicy Bypass -File tools/package-combo.ps1   # dist\ComboAssist-<version>.zip
+powershell -ExecutionPolicy Bypass -File tools/package-walk.ps1    # dist\WalkSpeed-<version>.zip
 ```
 
 The offline tests do not start the game. Most take the path of `SUDEKI.exe`, for example `build\menu_test.exe "<game folder>\SUDEKI.exe"`. The full list is in the [Chinese README](README.md#构建).
