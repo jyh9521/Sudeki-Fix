@@ -11,7 +11,7 @@ Damage and cost stay the same. Skills without a direction work as in the origina
 
 ## Installation
 
-Requires the English GOG version of Sudeki and SudekiFix 0.10.1 or later (not the test versions 0.14.0 and 0.14.1; update those to 0.14.2 first). Extract `SkillAim-1.0.zip` into the game folder, next to `SUDEKI.exe`.
+Requires the English GOG version of Sudeki and SudekiFix 0.10.1 or later (not the test versions 0.14.0 and 0.14.1; update those to 0.14.2 first). Extract `SkillAim-1.1.zip` into the game folder, next to `SUDEKI.exe`.
 
 To uninstall, delete the folder `SudekiFix\mods\SkillAim`.
 
@@ -31,6 +31,6 @@ The two are independent and take effect at once. `mod.ini` also holds the longes
 
 ## Status
 
-Version 1.0 has passed offline tests that run the game's own code. It has not been confirmed in actual play and is not released yet. Please report problems under [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) and attach `SudekiFix\SudekiFix.log`.
+Version 1.1 fixes the whole mod staying off when Combo Assist was installed too. It has passed offline tests that run the game's own code. It has not been confirmed in actual play and is not released yet. Please report problems under [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) and attach `SudekiFix\SudekiFix.log`: its lines with `skill aim` say whether the mod is on, and which stick values and release each skill got.
 
 The technical background is in [docs/SKILLAIM.md](../../docs/SKILLAIM.md) (in Chinese).

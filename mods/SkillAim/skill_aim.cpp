@@ -62,6 +62,9 @@ struct Wait {
     bool released;
     float way[3];      // 移动方向 / where the character walks
     ULONGLONG seen;
+    // 只写日志用 / for the log only
+    float most_left, most_right, angle;
+    bool controller, first_person, held;
 } g_wait;
 bool g_separate;       // 本帧左摇杆不转向 / the left stick does not turn in this update
 float g_left[2];
@@ -105,14 +108,17 @@ bool ThirdPerson(void* entity) {
 }
 
 // SudekiFix 选好的那个手柄 / the controller SudekiFix has chosen
-void Sticks(float* left, float* right) {
+bool Sticks(float* left, float* right) {
     XINPUT_STATE s = {};
     const auto get = *static_cast<DWORD(WINAPI**)(DWORD, XINPUT_STATE*)>(Va(0x69a268));
-    if (get(0, &s) != ERROR_SUCCESS) s = {};
+    const bool connected = get(0, &s) == ERROR_SUCCESS;
+    if (!connected) s = {};
     left[0] = s.Gamepad.sThumbLX / 32768.0f, left[1] = s.Gamepad.sThumbLY / 32768.0f;
     right[0] = s.Gamepad.sThumbRX / 32768.0f, right[1] = s.Gamepad.sThumbRY / 32768.0f;
+    return connected;
 }
-bool Pushed(const float* stick) { return std::max(std::fabs(stick[0]), std::fabs(stick[1])) > kDeadZone; }
+float Push(const float* stick) { return std::max(std::fabs(stick[0]), std::fabs(stick[1])); }
+bool Pushed(const float* stick) { return Push(stick) > kDeadZone; }
 
 // 摇杆方向换成世界方向，与游戏走路时相同；返回推动的幅度
 // The direction in the world, like the game does it for walking; returns how far the stick is pushed.
@@ -185,6 +191,7 @@ void Aim(void* pad, void* entity, const float* right, float seconds) {
         if (right[0] < 0) angle = -angle;
     }
     g_wait.turned = true;
+    g_wait.angle += std::fabs(angle);
     Turn(entity, angle);
 }
 
@@ -204,15 +211,53 @@ void __fastcall OnEvent(void* listener, void*, void* event) {
     g_event(listener, copy);
 }
 
+const char* Character(void* entity) {
+    void* name = entity ? At<void*>(entity, kName) : nullptr;
+    const char* text = name ? At<const char*>(name, 4) : nullptr;
+    return text ? text : "?";
+}
+
+// 每次选方向只写开始和结束两行 / two lines for each skill, at its start and its end
+void LogStart(void* entity, float seconds) {
+    void* skill = At<void*>(entity, kSkill);
+    void* info = At<void*>(skill, 0x3c + At<int>(skill, 0x70) * 4);
+    g_api->log("skill aim: %s skill %u waits for a direction, %.1f s in the original (right stick %d, release by button %d)",
+               Character(entity), At<unsigned>(info, 0xc), seconds, g_aim, g_manual);
+}
+void LogEnd(void* pad) {
+    if (!g_wait.entity) return;
+    const char* how = g_wait.released ? "attack button" : g_wait.held && g_wait.waited >= g_limit ? "time limit" :
+                      At<float>(pad, kTimeLeft) > 0 ? "left the skill" : "ended by the game";
+    g_api->log("skill aim: over after %.1f s, %s; controller %s, left stick up to %.2f, right stick up to %.2f, turned %.0f degrees%s%s",
+               g_wait.waited, how, g_wait.controller ? "read" : "not read", g_wait.most_left, g_wait.most_right, g_wait.angle * 180 / kPi,
+               g_wait.moved ? ", moved" : "", g_wait.first_person ? ", first person or strafing" : "");
+    g_wait.entity = nullptr;
+}
+// 倒计时在走，但不归本模组管 / the timer runs, but not for a skill with a direction
+void LogOther(void* pad) {
+    static bool other;
+    const bool now = pad && At<float>(pad, kTimeLeft) > 0;
+    if (now && !other) {
+        void* entity = At<void*>(pad, kPadEntity);
+        void* skill = entity ? At<void*>(entity, kSkill) : nullptr;
+        g_api->log("skill aim: a skill without a direction, left alone: %s, mode %d, in use %d, slot %d", Character(entity),
+                   At<int>(pad, kMode), skill ? At<BYTE>(skill, 0x6c) : -1, skill ? At<int>(skill, 0x70) : -1);
+    }
+    other = now;
+}
+
 void __fastcall OnUpdate(void* pad, void*, void* state) {
     if (!(g_aim || g_manual) || !Waiting(pad)) {
-        g_wait.entity = nullptr;
+        LogEnd(pad);
+        if (g_aim || g_manual) LogOther(pad);
         return g_update(pad, state);
     }
     void* entity = At<void*>(pad, kPadEntity);
     float& left_time = At<float>(pad, kTimeLeft);
     const float seconds = std::clamp(At<float>(state, 0xc), 0.0f, 0.1f);
     if (g_wait.entity != entity) {
+        LogEnd(pad);
+        LogStart(entity, left_time);
         g_wait = {};
         g_wait.entity = entity;
         g_wait.full = left_time;
@@ -227,15 +272,18 @@ void __fastcall OnUpdate(void* pad, void*, void* state) {
             left_time = 1e-5f;  // 由游戏自己结束等待 / the game itself ends the wait
         } else if (g_wait.waited < g_limit) {
             left_time = g_wait.full + At<float>(state, 0xc);
+            g_wait.held = true;
         }
     }
 
     g_attack = false;
 
     float left[2], right[2];
+    g_wait.controller |= Sticks(left, right);
+    g_wait.most_left = std::max(g_wait.most_left, Push(left)), g_wait.most_right = std::max(g_wait.most_right, Push(right));
     const bool third = g_aim && ThirdPerson(entity) && (At<BYTE>(pad, kControls) & 1);  // 位 0：允许移动 / bit 0: may walk
+    g_wait.first_person |= !ThirdPerson(entity);
     if (third) {
-        Sticks(left, right);
         g_wait.pad |= Pushed(left) || Pushed(right);
     }
     if (!third || !g_wait.pad) {  // 键盘移动与原版相同 / the keyboard moves as in the original
@@ -320,31 +368,51 @@ void __cdecl OnFrame(IDirect3DDevice9* device, void*) {
     g_api->draw_text(g_api, 0, device, !show ? nullptr : g_chinese ? L"按攻击键释放技能" : L"Press attack to use the skill", &style);
 }
 
+// 核对不符时写明地址，便于看出是哪个模组或版本冲突 / names the address, so that a conflict can be told from the log
+bool Expect(bool ok, unsigned at) {
+    if (ok) return true;
+    const BYTE* p = static_cast<BYTE*>(Va(at));
+    g_api->log("skill aim: unexpected game code at %08X: %02X %02X %02X %02X %02X %02X", at, p[0], p[1], p[2], p[3], p[4], p[5]);
+    return false;
+}
 bool Is(unsigned at, std::initializer_list<int> code) {
     const BYTE* p = static_cast<BYTE*>(Va(at));
-    for (int b : code) {
-        if (b >= 0 && *p != b) return false;
-        ++p;
-    }
-    return true;
+    bool ok = true;
+    for (int b : code) ok &= b < 0 || *p == b, ++p;
+    return Expect(ok, at);
 }
 bool IsCall(unsigned at, unsigned target) {
     BYTE* p = static_cast<BYTE*>(Va(at));
-    return p[0] == 0xE8 && p + 5 + At<int>(p, 1) == Va(target);
+    return Expect(p[0] == 0xE8 && p + 5 + At<int>(p, 1) == Va(target), at);
 }
 
 bool Install() {
     void* const update_slot = Va(0x6c9f60);
     void* const event_slot = Va(0x6c9f84);
-    if (At<void*>(update_slot, 0) != Va(0x427cf0) || At<void*>(event_slot, 0) != Va(0x4277b0)) return false;
-    if (!IsCall(0x4c3816, 0x4c3500) || !IsCall(0x4e1a98, 0x4c3650) || !IsCall(0x428c1f, 0x4289d0) || !IsCall(0x428c60, 0x4291a0) ||
-        !IsCall(0x428bc2, 0x4db070) || !IsCall(0x428031, 0x4b6e50) || !IsCall(0x42891f, 0x4db0e0)) return false;
-    if (!Is(0x427f8b, {0xd8, 0x93, 0xd8, 0x01, 0, 0}) || !Is(0x42800a, {0x8b, 0xba, 0x8c, 0, 0, 0}) ||       // 剩余时间、转向 / time left, turning
-        !Is(0x428114, {0x8b, 0x17, 0x8b, 0x12, 0x8d, 0x43, 0x50}) || !Is(0x428124, {0x8d, 0x4b, 0x68}) ||   // 左摇杆 / left stick
-        !Is(0x4b6e50, {0x83, 0xec, 0x1c, 0x80, 0x7f, 0x4a, 0x06, 0x56}) || !Is(0x4b6efd, {0x80, 0x7c, 0x24, 0x24, 0}) ||
-        !Is(0x42906d, {0x8b, 0x83, 0xac, 0, 0, 0}) || !Is(0x429097, {0x89, 0x48, 0x48}) ||                   // 目标方向 / target direction
-        !Is(0x4278d9, {0x8b, 0x8f, 0xa4, 0x01, 0, 0}) || !Is(0x4279ff, {0x8d, 0x48, 0xd4}) || !Is(0x427a19, {0x8d, 0x77, 0x60}) || !Is(0x5c6dd0, {0xff, 0x15, -1, -1, -1, -1})) return false;  // 按键、XInput / buttons, XInput
-    if (At<void*>(Va(0x5c6dd0), 2) != Va(0x69a268)) return false;
+    // 只核对用到的代码。0x42891f（攻击输入）归连招辅助改，不要在这里核对
+    // Only code that is used here. 0x42891f (attack input) is changed by Combo Assist and must not be checked.
+    bool ok = Expect(At<void*>(update_slot, 0) == Va(0x427cf0), 0x6c9f60);  // SudekiFix 0.14.0, 0.14.1
+    ok &= Expect(At<void*>(event_slot, 0) == Va(0x4277b0), 0x6c9f84);
+    ok &= IsCall(0x4c3816, 0x4c3500);
+    ok &= IsCall(0x4e1a98, 0x4c3650);
+    ok &= IsCall(0x428c1f, 0x4289d0);
+    ok &= IsCall(0x428c60, 0x4291a0);
+    ok &= IsCall(0x428bc2, 0x4db070);
+    ok &= IsCall(0x428031, 0x4b6e50);
+    ok &= Is(0x427f8b, {0xd8, 0x93, 0xd8, 0x01, 0, 0});              // 剩余时间 / time left
+    ok &= Is(0x42800a, {0x8b, 0xba, 0x8c, 0, 0, 0});                 // 转向 / turning
+    ok &= Is(0x428114, {0x8b, 0x17, 0x8b, 0x12, 0x8d, 0x43, 0x50});  // 左摇杆 / left stick
+    ok &= Is(0x428124, {0x8d, 0x4b, 0x68});
+    ok &= Is(0x4b6e50, {0x83, 0xec, 0x1c, 0x80, 0x7f, 0x4a, 0x06, 0x56});
+    ok &= Is(0x4b6efd, {0x80, 0x7c, 0x24, 0x24, 0});
+    ok &= Is(0x42906d, {0x8b, 0x83, 0xac, 0, 0, 0});                 // 目标方向 / target direction
+    ok &= Is(0x429097, {0x89, 0x48, 0x48});
+    ok &= Is(0x4278d9, {0x8b, 0x8f, 0xa4, 0x01, 0, 0});              // 按键 / buttons
+    ok &= Is(0x4279ff, {0x8d, 0x48, 0xd4});
+    ok &= Is(0x427a19, {0x8d, 0x77, 0x60});
+    ok &= Is(0x5c6dd0, {0xff, 0x15});                                // XInputGetState
+    ok &= Expect(At<void*>(Va(0x5c6dd0), 2) == Va(0x69a268), 0x5c6dd0);
+    if (!ok) return false;
 
     g_face = Va(0x4b6e50);
     g_set_speed = Va(0x4db070);
@@ -423,12 +491,12 @@ extern "C" __declspec(dllexport) BOOL __cdecl SudekiFixModInit(const SudekiFixAp
     g_limit = std::clamp(api->get_int(api, "WaitLimit", 30), 2, 600);
     g_hint = api->get_int(api, "Hint", 1) != 0;
     if (!Install()) {
-        api->log("skill aim: unknown game code or SudekiFix 0.14.0/0.14.1, nothing changed");
+        api->log("skill aim: OFF, nothing changed. Another mod or SudekiFix 0.14.0/0.14.1 changed the code named above");
         return FALSE;
     }
     g_chinese = Chinese();
     AddOptions();
     api->add_frame_callback(&OnFrame, nullptr);
-    api->log("skill aim: right stick %d, release by button %d, at most %d s", g_aim, g_manual, g_limit);
+    api->log("skill aim 1.1: ready, right stick %d, release by button %d, at most %d s", g_aim, g_manual, g_limit);
     return TRUE;
 }

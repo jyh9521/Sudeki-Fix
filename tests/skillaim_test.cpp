@@ -1,5 +1,6 @@
 // Offline check of the Skill Aim mod (mods/SkillAim).
-//   build\skillaim_test.exe <path to SUDEKI.exe>
+//   build\skillaim_test.exe <path to SUDEKI.exe> [alone]
+// Runs next to the other mods of this repository unless "alone" is given.
 // Maps the game's image and drives its own code: the update of the controls
 // (0x427cf0 with its queue, timer and stick handling), the walking code, the
 // turn target and the movement of the walking animation (0x4c3650, 0x4c3500).
@@ -22,7 +23,29 @@ static BOOL __cdecl TestWrite(void* at, const void* bytes, unsigned size) {
     FlushInstructionCache(GetCurrentProcess(), at, size);
     return TRUE;
 }
-static void __cdecl TestLog(const char*, ...) {}
+static std::string g_log;
+static void __cdecl TestLog(const char* format, ...) {
+    char line[512];
+    va_list args;
+    va_start(args, format);
+    _vsnprintf_s(line, _TRUNCATE, format, args);
+    va_end(args);
+    g_log += line, g_log += '\n';
+}
+static bool Logged(const char* text) { return g_log.find(text) != std::string::npos; }
+static void __cdecl OtherFrame(SudekiFixFrameCallback, void*) {}
+static BOOL __cdecl OtherOption(const SudekiFixApi*, const SudekiFixOption*) { return TRUE; }
+static SudekiFixApi g_other_api;
+// The other mods as they are shipped, from the folder of this program.
+static bool LoadOther(const wchar_t* name) {
+    wchar_t path[MAX_PATH];
+    GetModuleFileNameW(nullptr, path, MAX_PATH);
+    *(wcsrchr(path, L'\\') + 1) = 0;
+    wcscat_s(path, name);
+    HMODULE dll = LoadLibraryW(path);
+    const auto init = dll ? reinterpret_cast<BOOL(__cdecl*)(const SudekiFixApi*)>(GetProcAddress(dll, "SudekiFixModInit")) : nullptr;
+    return init && init(&g_other_api);
+}
 static std::map<std::string, int> g_ini;
 static int __cdecl TestInt(const SudekiFixApi*, const char* key, int fallback) { return g_ini.count(key) ? g_ini[key] : fallback; }
 static BOOL __cdecl TestSet(const SudekiFixApi*, const char*, int) { return TRUE; }
@@ -124,15 +147,21 @@ int wmain(int argc, wchar_t** argv) {
     api.game_address = &TestAddress, api.write_memory = &TestWrite, api.add_option = &TestOption;
     api.add_frame_callback = &TestFrame, api.draw_text = &TestDraw;
     g_api = &api;
+    g_other_api = api;
+    g_other_api.add_option = &OtherOption, g_other_api.add_frame_callback = &OtherFrame;
+    const bool others = argc < 3;
+    if (others) CHECK(LoadOther(L"combo_assist.dll") && !IsCall(0x42891f, 0x4db0e0));  // loaded in the order of their names
 
     // SudekiFix 0.14.0 used the same place: then the mod stays out.
     void** update_slot = static_cast<void**>(Va(0x6c9f60));
     void* const update_code = *update_slot;
     Put(0x6c9f60, &NothingStub);
     CHECK(!SudekiFixModInit(&api) && *static_cast<void**>(Va(0x6c9f84)) == Va(0x4277b0) && g_options == 0);
+    CHECK(Logged("game code at 006C9F60") && Logged("skill aim: OFF"));
     Put(0x6c9f60, update_code);
     for (unsigned table : kCameras) Put(table + 12, &Camera);
-    CHECK(SudekiFixModInit(&api) && g_options == 2 && g_frame && *update_slot == &OnUpdate);
+    CHECK(SudekiFixModInit(&api) && g_options == 2 && g_frame && *update_slot == &OnUpdate && Logged("skill aim 1.1: ready"));
+    if (others) CHECK(LoadOther(L"walk_speed.dll"));
 
     DWORD old;
     VirtualProtect(Va(0x7c0000), 0x4a000, PAGE_READWRITE, &old);
@@ -424,7 +453,25 @@ int wmain(int argc, wchar_t** argv) {
         CHECK(g_yaw == 0.9f);
     }
 
+    // The log tells what happened to each skill.
+    g_aim = kPoint, g_manual = 1;
+    begin(0);
+    g_log.clear();
+    frame();
+    CHECK(Logged("PC_Tal skill 5 waits for a direction"));
+    right(1, 0);
+    for (int i = 0; i < 30; ++i) frame();
+    press(0x2c);
+    frame(), frame(), frame();
+    CHECK(Logged("attack button; controller read, left stick up to 0.00, right stick up to 1.00, turned 90 degrees\n"));
+    right(0, 0);
+    skill[0x6c] = 0;
+    time_left = 2, g_log.clear();
+    frame(), frame();
+    CHECK(g_log == "skill aim: a skill without a direction, left alone: PC_Tal, mode 1, in use 0, slot 2\n");
+    skill[0x6c] = 1;
+
     if (g_failed) { printf("%d of %d checks failed\n", g_failed, g_checks); return 1; }
-    printf("PASS skill aim (%d checks)\n", g_checks);
+    printf("PASS skill aim, %s (%d checks)\n", others ? "next to the other mods" : "alone", g_checks);
     return 0;
 }

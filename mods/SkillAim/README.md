@@ -11,7 +11,7 @@
 
 ## 安装
 
-需要 GOG 英文版《Sudeki》和 SudekiFix 0.10.1 以上（测试版 0.14.0 和 0.14.1 除外，请先更新到 0.14.2）。把 `SkillAim-1.0.zip` 解压到游戏目录（与 `SUDEKI.exe` 同级）。
+需要 GOG 英文版《Sudeki》和 SudekiFix 0.10.1 以上（测试版 0.14.0 和 0.14.1 除外，请先更新到 0.14.2）。把 `SkillAim-1.1.zip` 解压到游戏目录（与 `SUDEKI.exe` 同级）。
 
 卸载：删除 `SudekiFix\mods\SkillAim` 文件夹。
 
@@ -31,6 +31,6 @@
 
 ## 状态
 
-1.0 通过了离线检查（用游戏自己的代码验证），还没有经过游戏内验收，也还没有正式发布。遇到问题请到 [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) 反馈，并附上 `SudekiFix\SudekiFix.log`。
+1.1 修复了和连招辅助模组一起安装时整个模组不启用的问题。它通过了离线检查（用游戏自己的代码验证），还没有经过游戏内验收，也还没有正式发布。遇到问题请到 [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) 反馈，并附上 `SudekiFix\SudekiFix.log`，里面 `skill aim` 开头的行写明模组是否启用，以及每次选方向时读到的摇杆和释放方式。
 
 原理和依据见 [docs/SKILLAIM.md](../../docs/SKILLAIM.md)。
