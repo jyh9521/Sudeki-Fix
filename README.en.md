@@ -80,6 +80,7 @@ Their source code is in [mods/](mods/) in this repository. Each mod is packaged 
 |---|---|---|---|
 | [Combo Assist](mods/ComboAssist/README.en.md) | Slightly early combo presses still count, the button prompt matches the real timing, and attacks pressed just before a movement ends are not lost. Damage and moves are unchanged. Not yet confirmed in actual play | 0.10.1 or later | [ComboAssist 1.0](https://github.com/jyh9521/Sudeki-Fix/releases/tag/ComboAssist-v1.0) |
 | [Skill Aim](mods/SkillAim/README.en.md) | For skills that need a direction: the left stick only moves, the right stick turns the target area all the way round, and the skill waits for an attack button. Both parts can be turned off separately. Not yet confirmed in actual play | 0.10.1 or later (not 0.14.0 or 0.14.1) | In testing, not released yet |
+| [Lock On](mods/LockOn/README.en.md) | In combat LT locks on to an enemy: Tal and Buki keep facing it, the left stick circles it, the camera stays behind and the right stick picks another target. Not yet confirmed in actual play | 0.10.1 or later | In testing, not released yet |
 | [Walk Speed](mods/WalkSpeed/README.en.md) | Walking and running are faster outside of combat, adjustable from 100% to 200%, 150% by default. Combat keeps the original speed. Not yet confirmed in actual play | 0.10.1 or later | In testing, not released yet |
 
 The Simplified Chinese translation is also a mod: [Sudeki-CN](https://github.com/jyh9521/Sudeki-CN).
@@ -99,6 +100,7 @@ powershell -ExecutionPolicy Bypass -File tools/build.ps1           # build\dinpu
 powershell -ExecutionPolicy Bypass -File tools/package.ps1         # dist\SudekiFix-<version>.zip
 powershell -ExecutionPolicy Bypass -File tools/package-combo.ps1   # dist\ComboAssist-<version>.zip
 powershell -ExecutionPolicy Bypass -File tools/package-skillaim.ps1   # dist\SkillAim-<version>.zip
+powershell -ExecutionPolicy Bypass -File tools/package-lockon.ps1     # dist\LockOn-<version>.zip
 powershell -ExecutionPolicy Bypass -File tools/package-walk.ps1    # dist\WalkSpeed-<version>.zip
 ```
 
