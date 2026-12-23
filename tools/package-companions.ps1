@@ -1,6 +1,6 @@
 # Package the Companion Skills mod into dist\CompanionSkills-<version>.zip (extract into the game folder).
 # Run tools\build.ps1 first.
-param([string]$Version = "1.0")
+param([string]$Version = "1.1")
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $stage = Join-Path $root 'build\package-mods\CompanionSkills'

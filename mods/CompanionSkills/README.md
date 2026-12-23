@@ -10,11 +10,11 @@
 - 照常消耗 SP，并且会留一部分。每个队友放完要等一段时间，同一时刻只有一个队友在放。
 - 队友放技能时没有慢动作和特写镜头，不会锁住你的操作，也不会隐藏界面，你可以同时放自己的技能。你自己放的技能与原版完全相同。
 
-你控制的角色不会自己放技能。切换角色时，还没放出来的技能会取消；已经放出来的会放完，然后由你操作。
+你控制的角色不会自己放技能。切换角色时，还没放出来的技能会取消；正在放技能的队友会被跳过，放完才能换到它（只剩它可换时，切换键暂时没有反应）。
 
 ## 安装
 
-需要 GOG 英文版《Sudeki》和 SudekiFix 0.10.1 以上。把 `CompanionSkills-1.0.zip` 解压到游戏目录（与 `SUDEKI.exe` 同级）。可以与连招辅助、技能瞄准、锁定敌人、移动速度一起使用。
+需要 GOG 英文版《Sudeki》和 SudekiFix 0.10.1 以上。把 `CompanionSkills-1.1.zip` 解压到游戏目录（与 `SUDEKI.exe` 同级）。可以与连招辅助、技能瞄准、锁定敌人、移动速度一起使用。
 
 卸载：删除 `SudekiFix\mods\CompanionSkills` 文件夹。
 
@@ -42,6 +42,11 @@ OPTIONS → Sudeki-Fix Options → Mod Options 里的“队友使用技能”（
 
 ## 状态
 
-测试中，尚未发布。1.0 通过了离线检查，还没有经过游戏内验收。遇到问题请到 [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) 反馈，并附上 `SudekiFix\SudekiFix.log`：里面以 `companion skills` 开头的行写明模组是否启用，以及每次是谁、放了哪个技能、用了多少 SP。
+测试中，尚未发布。1.1 通过了离线检查，还没有经过游戏内验收。遇到问题请到 [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) 反馈，并附上 `SudekiFix\SudekiFix.log`：里面以 `companion skills` 开头的行写明模组是否启用，以及每次是谁、放了哪个技能、用了多少 SP。
+
+## 更新记录
+
+- 1.1：修复队友放技能时切换角色后不能操作的问题。
+- 1.0：第一个测试版。
 
 原理和依据见 [docs/COMPANIONSKILLS.md](../../docs/COMPANIONSKILLS.md)。

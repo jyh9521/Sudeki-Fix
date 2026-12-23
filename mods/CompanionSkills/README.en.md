@@ -10,11 +10,11 @@ In the original game companions only move and use basic attacks; skills are up t
 - Skills cost SP as usual, and some SP are kept. Each companion waits a while after a skill, and only one of them uses a skill at a time.
 - The skills of companions come without slow motion and close-ups, do not lock your controls and do not hide the HUD. You can use a skill of your own meanwhile. Your own skills are exactly as before.
 
-The character you control never uses skills by itself. When you switch characters, a skill that has not started is cancelled; one that has started is finished before you take over.
+The character you control never uses skills by itself. When you switch characters, a skill that has not started is cancelled. A companion that is using a skill is passed over until the skill has ended; when there is nobody else to change to, the switch buttons do nothing for that time.
 
 ## Installation
 
-Requires the English GOG version of Sudeki and SudekiFix 0.10.1 or later. Extract `CompanionSkills-1.0.zip` into the game folder, next to `SUDEKI.exe`. It works together with Combo Assist, Skill Aim, Lock On and Walk Speed.
+Requires the English GOG version of Sudeki and SudekiFix 0.10.1 or later. Extract `CompanionSkills-1.1.zip` into the game folder, next to `SUDEKI.exe`. It works together with Combo Assist, Skill Aim, Lock On and Walk Speed.
 
 To uninstall, delete the folder `SudekiFix\mods\CompanionSkills`.
 
@@ -42,6 +42,11 @@ The mod is only about skills. How companions move, attack, block and dodge is un
 
 ## Status
 
-In testing, not released yet. Version 1.0 has passed offline tests, but has not been confirmed in actual play. Please report problems under [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) and attach `SudekiFix\SudekiFix.log`: its lines with `companion skills` say whether the mod is on, and who used which skill for how many SP.
+In testing, not released yet. Version 1.1 has passed offline tests, but has not been confirmed in actual play. Please report problems under [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) and attach `SudekiFix\SudekiFix.log`: its lines with `companion skills` say whether the mod is on, and who used which skill for how many SP.
+
+## Changes
+
+- 1.1: fixes the controls staying off after switching characters while a companion uses a skill.
+- 1.0: first test version.
 
 The technical background is in [docs/COMPANIONSKILLS.md](../../docs/COMPANIONSKILLS.md) (in Chinese).

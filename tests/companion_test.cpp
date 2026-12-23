@@ -147,7 +147,38 @@ static void __cdecl End(void*) {  // 0x4b4e80: eax = CSkill
     ++g_ended;
 }
 static __declspec(naked) void EndStub() { __asm { pushad } __asm { push eax } __asm { call End } __asm { add esp, 4 } __asm { popad } __asm { ret } }
-static void __stdcall Count(void* unit, int on) { Of(unit, kUnit)->Overrides() += on ? 1 : -1; }  // 0x4ec350
+// The controls: +0x84 of the pad is 1 when the player moves the character, 0 when they are off.
+static int& Controls() { return At<int>(g_pad, 0x84); }
+static void __stdcall Count(void* unit, int on) {  // 0x4ec350
+    Being* b = Of(unit, kUnit);
+    b->Overrides() = static_cast<short>(std::max(b->Overrides() + (on ? 1 : -1), 0));
+    if (b->entity != At<void*>(g_pad, 0x248)) return;
+    if (on && b->Overrides() == 1) Controls() = 0;
+    if (!on && !b->Overrides() && !b->Busy()) Controls() = 1;
+}
+static BYTE __stdcall Switched(void*, void* from, void* to) {  // 0x4237b0, with what 0x4ef700 does to the controls
+    if (from == to) return 0;
+    At<void*>(g_pad, 0x248) = to;
+    const bool before = Of(from, 0)->Overrides() > 0, now = Of(to, 0)->Overrides() > 0;
+    if (before != now) Controls() = now ? 0 : 1;
+    return 1;
+}
+// What the switch button does: the game's call at this address, or its own function.
+static void Press(unsigned at, bool game = false) {
+    void* fn = static_cast<BYTE*>(Va(at)) + 5 + At<int>(Va(at), 1);
+    if (game) fn = Va(at == 0x428464 ? 0x423f60 : 0x424060);
+    __asm {
+        push esi
+        push edi
+        push ebx
+        lea esi, g_party
+        mov edi, esi
+        call fn
+        pop ebx
+        pop edi
+        pop esi
+    }
+}
 static BYTE __cdecl QueueFace(Handle* who, Handle* target) {  // 0x4f7890
     At<int>(Of(who->entity, 0)->goals, 8) = 1;
     ++g_faced, g_target = target->entity;
@@ -250,7 +281,7 @@ int wmain(int argc, wchar_t** argv) {
 
     if (!alone) CHECK(LoadOther(L"combo_assist.dll"));
     if (last) CHECK(LoadOther(L"lock_on.dll") && LoadOther(L"skill_aim.dll") && LoadOther(L"walk_speed.dll"));
-    CHECK(SudekiFixModInit(&api) && g_options == 1 && Logged("companion skills 1.0: ready"));
+    CHECK(SudekiFixModInit(&api) && g_options == 1 && Logged("companion skills 1.1: ready"));
     if (!alone && !last) CHECK(LoadOther(L"lock_on.dll") && LoadOther(L"skill_aim.dll") && LoadOther(L"walk_speed.dll"));
     if (!alone) CHECK(Logged("skill aim 1.") && Logged("lock on 1.") && Logged(": ready, level") && !Logged("unexpected") && !Logged("OFF"));
 
@@ -266,6 +297,8 @@ int wmain(int argc, wchar_t** argv) {
     Jump(0x4b5450, &Ret4Stub);
     Jump(0x4d0250, &TrueStub);
     Jump(0x4ec350, reinterpret_cast<void*>(&Count));
+    Jump(0x4237b0, reinterpret_cast<void*>(&Switched));
+    Jump(0x40b440, &TrueStub), Jump(0x40b4c0, &TrueStub);  // the HUD
     Jump(0x4f7890, reinterpret_cast<void*>(&QueueFace));
     Jump(0x4b6e50, &TurnStub);
     Jump(0x5c3ac0, &StopStub);
@@ -292,6 +325,7 @@ int wmain(int argc, wchar_t** argv) {
         At<void*>(g_party, 0x90 + i * 0xc) = all[i]->entity;
     }
     At<void*>(g_pad, 0x248) = tal.entity;
+    At<int>(g_party, 0xcc) = 4, Controls() = 1;
 
     BYTE state[0x20] = {};
     At<float>(state, 0xc) = 1.0f / 60;
@@ -476,9 +510,91 @@ int wmain(int argc, wchar_t** argv) {
     // A script that never ends is stopped, and the references come out even.
     fresh(), only(&buki);
     cast = 1000, run(40);
-    CHECK(g_stopped == 1 && g_unlocked == 1 && g_ended == 1 && !buki.Busy() && buki.Overrides() == 0 && buki.thread[1] == 1);
+    CHECK(g_stopped >= 1 && g_unlocked == g_stopped && g_ended == g_stopped && !buki.Busy() && buki.Overrides() == 0 && buki.thread[1] == 1);
     CHECK(Logged("did not end, stopped"));
     cast = 2;
+
+    // ------------------------------------------------------------ switching characters
+    auto line_up = [&](std::initializer_list<Being*> party) {
+        for (int i = 0; i < 4; ++i) Assign(&At<Handle>(g_party, 0x90 + i * 0xc), nullptr);
+        int i = 0;
+        for (Being* p : party) Assign(&At<Handle>(g_party, 0x90 + i++ * 0xc), p->entity);
+        At<int>(g_party, 0xcc) = i;
+        At<void*>(g_pad, 0x248) = (*party.begin())->entity, Controls() = 1;
+    };
+    auto until_cast = [&](Being& who) {
+        for (int i = 0; i < 600 && !who.Busy(); ++i) frame();
+        return who.Busy() && who.Overrides() == 1;
+    };
+    auto lead = [&] { return At<void*>(g_pad, 0x248); };
+    line_up({&tal, &buki, &ailish, &elco});
+    // The game alone: the controls go off with the change to a companion that is using a skill.
+    fresh(), only(&buki);
+    CHECK(until_cast(buki));
+    Press(0x428480, true);
+    CHECK(lead() == buki.entity && Controls() == 0);
+    run(3);
+    CHECK(Controls() == 1 && !buki.Overrides());
+    // With the mod it is passed over in both directions, and its flags stay as they were.
+    for (unsigned button : {0x428480u, 0x428464u}) {
+        line_up(button == 0x428480 ? std::initializer_list<Being*>{&tal, &buki, &ailish, &elco} : std::initializer_list<Being*>{&tal, &elco, &ailish, &buki});
+        fresh(), only(&buki);
+        CHECK(until_cast(buki));
+        const unsigned flags = At<unsigned>(buki.arbiter, kFlags);
+        Press(button);
+        CHECK(lead() == ailish.entity && Controls() == 1 && buki.Busy() && At<unsigned>(buki.arbiter, kFlags) == flags);
+        Press(button);
+        CHECK(lead() != buki.entity && lead() != ailish.entity && Controls() == 1);
+        run(3);
+        CHECK(quiet() && Controls() == 1);
+        for (int i = 0; i < 4 && lead() != buki.entity; ++i) Press(button);  // afterwards it can be chosen again
+        CHECK(lead() == buki.entity && Controls() == 1);
+    }
+    // Nobody else to change to: nothing happens until the skill is over.
+    line_up({&tal, &buki});
+    fresh(), only(&buki);
+    CHECK(until_cast(buki));
+    Press(0x428480), Press(0x428464);
+    CHECK(lead() == tal.entity && Controls() == 1);
+    run(3), Press(0x428480);
+    CHECK(lead() == buki.entity && Controls() == 1);
+    // Still turning: the skill is dropped and the controls stay on.
+    line_up({&tal, &buki});
+    fresh(), only(&buki);
+    for (int i = 0; i < 600 && !buki.Overrides(); ++i) frame();
+    CHECK(buki.Overrides() == 1 && !buki.Busy());
+    Press(0x428480);
+    CHECK(lead() == buki.entity && Controls() == 1 && !buki.Overrides());
+    run(3);
+    CHECK(g_used.empty() && quiet());
+    // The game itself changes to it and the script hangs, with an override of its own left over.
+    line_up({&tal, &buki, &ailish, &elco});
+    fresh(), only(&buki);
+    cast = 1000;
+    CHECK(until_cast(buki));
+    Mate* caster = nullptr;
+    for (Mate& m : g_mates) if (m.skill == buki.skill) caster = &m;
+    ++buki.Overrides(), caster->extra = 1;
+    Press(0x428480, true);
+    CHECK(lead() == buki.entity && Controls() == 0);
+    run(9);
+    CHECK(Controls() == 1 && !buki.Overrides() && !buki.Busy() && g_stopped == 1 && Logged("became the player's character"));
+    cast = 2;
+    // The skill is ended by something else, not by the update of the component.
+    line_up({&tal, &buki, &ailish, &elco});
+    fresh(), only(&buki);
+    CHECK(until_cast(buki));
+    buki.skill[kInUse] = 0, buki.thread[0] = 0, buki.Sp() = 0;
+    run(1);
+    CHECK(!buki.Overrides());
+    // It leaves the party in the middle of a skill.
+    line_up({&tal, &buki, &ailish, &elco});
+    fresh(), only(&buki);
+    CHECK(until_cast(buki));
+    Assign(&At<Handle>(g_party, 0x9c), nullptr);
+    run(12);
+    CHECK(!buki.Busy() && !buki.Overrides());
+    line_up({&tal, &ailish, &buki, &elco});
 
     // ------------------------------------------------------------ the scripts
     g_call = g_method = g_start = reinterpret_cast<Op>(&Original);

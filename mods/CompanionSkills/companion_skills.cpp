@@ -107,6 +107,9 @@ struct Mate {
     bool turned;
     Handle target;
     void* thread;      // 技能脚本的线程句柄 / handle of the script's thread
+    Handle who;        // 角色 / the character
+    int extra;         // 技能脚本自己加的停用次数 / overrides the script itself has added
+    float led;         // 放技能时成为玩家的角色多久了 / how long it has been the player's while casting
 } g_mates[4];
 unsigned g_updates;    // 只在游戏运行时增加 / only counts while the game runs
 float g_gap;           // 全队共用的间隔 / shared by all companions
@@ -341,9 +344,14 @@ void Forget(Mate& mate) {
     mate.thread = nullptr;
     Assign(&mate.target, nullptr);
     mate.phase = kIdle;
-    mate.time = 0;
+    mate.time = mate.led = 0;
+    mate.extra = 0;
 }
+// 停用自动控制的次数一定要还回去：切到次数不为 0 的角色时，游戏会停掉手柄（0x4ef700）。
+// The override always has to be given back: when the player switches to a
+// character that has one, the game turns the controls off (0x4ef700).
 void Leave(Mate& mate, void* self, float wait) {
+    for (; mate.extra > 0; --mate.extra) Override(self, false);  // 被中止的脚本没来得及还的 / what a stopped script did not give back
     Override(self, false);
     Forget(mate);
     mate.wait = wait;
@@ -363,7 +371,7 @@ bool Use(Mate& mate, void* self) {
     if (!used) return false;
     mate.thread = At<void*>(mate.skill, kThread);
     if (mate.thread) ++At<int>(mate.thread, 4);
-    mate.phase = kCasting, mate.time = 0, mate.last = mate.slot;
+    mate.phase = kCasting, mate.time = mate.led = 0, mate.last = mate.slot;
     const Kind kind = SkillsOf(self)[At<unsigned>(info, kNumber)].kind;
     if (kind == kHeal || kind == kRevive) mate.healed = 0;
     g_gap = kRules[g_level].gap;
@@ -377,15 +385,24 @@ void Think(Mate& mate, void* self, float seconds) {
     mate.healed += seconds;
     mate.wait = std::max(mate.wait - seconds, 0.0f);
     if (mate.phase == kCasting) {
+        // 切换键会跳过正在放技能的队友（见 Switch），但前一个角色倒下时游戏仍可能换到它，
+        // 这时手柄要等技能结束才恢复。
+        // The switch buttons pass over a companion that is using a skill (see
+        // Switch). The game can still change to it, as when the character
+        // before went down; the controls then come back when the skill ends.
+        if (self == Lead()) {
+            if (mate.led == 0) g_api->log("companion skills: %s became the player's character while using a skill", NameOf(self));
+            mate.led += seconds;
+        }
         // 正常的技能不超过十几秒；脚本卡住时中止 / no skill takes this long: the script is stuck
-        if (mate.time < 30) return;
+        if (mate.time < 20 && mate.led < 8) return;
         g_api->log("companion skills: %s: the skill did not end, stopped", NameOf(self));
         if (mate.thread) {
             ++At<int>(mate.thread, 4);  // 0x425f40 用掉一个引用 / 0x425f40 uses up one reference
             Fn<void(__thiscall*)(void*, void*)>(0x425f40)(Global(0x808d9c), mate.thread);
         }
         if (void* model = At<void*>(self, kModel)) Fn<BYTE(__thiscall*)(void*)>(0x40f290)(model);
-        mate.time = 0;
+        mate.time = mate.led = 0;
         return;
     }
     const bool free = g_level && self != Lead() && unit && InCombat() && Alive(self) && At<void*>(self, kNode) && *static_cast<BYTE*>(Va(0x74a8b0));
@@ -434,13 +451,20 @@ void __fastcall OnSkillUpdate(void* self, void*, void* state) {
     ++g_updates;
     Mate* mate = nullptr;
     for (Mate& m : g_mates) {
-        if (m.skill && m.skill != skill && g_updates - m.seen > 1200) Forget(m), m.skill = nullptr;  // 已离开场景 / left with its scene
+        if (m.skill && m.skill != skill && g_updates - m.seen > 1200) {  // 已离开场景或队伍 / left with its scene, or left the party
+            if (m.phase != kIdle && m.who.entity) {
+                if (At<BYTE>(m.skill, kInUse)) continue;  // 等技能结束 / until the skill has ended
+                Override(m.who.entity, false);
+            }
+            Forget(m), Assign(&m.who, nullptr), m.skill = nullptr;
+        }
         if (m.skill == skill) mate = &m;
     }
     for (Mate& m : g_mates) {
         if (mate || m.skill) continue;
         mate = &m;
         m.skill = skill;
+        Assign(&m.who, entity);
         m.wait = 2, m.healed = 100, m.last = -1;
     }
     if (!mate) return g_skill_update(self, state);
@@ -450,7 +474,7 @@ void __fastcall OnSkillUpdate(void* self, void*, void* state) {
 
     if (mate->phase == kCasting) {
         if (!At<BYTE>(skill, kInUse) || At<void*>(skill, kThread) != mate->thread) {  // 不是那次技能了 / not that skill any more
-            Forget(*mate);
+            Leave(*mate, entity, kRules[g_level ? g_level : kActive].cooldown);
         } else {
             Keep keep;
             const bool ready = keep.Ready();
@@ -464,6 +488,54 @@ void __fastcall OnSkillUpdate(void* self, void*, void* state) {
     g_skill_update(self, state);
     if (seconds > 0 && !At<BYTE>(skill, kInUse)) Think(*mate, entity, seconds);
 }
+
+// 玩家按切换键（0x428464、0x428480 处的调用，esi = 队伍）。正在放技能的队友像倒下的
+// 队友一样跳过，因为切过去后手柄要到技能结束才有反应；没有别人可换就不换。
+// The player's switch buttons (the calls at 0x428464 and 0x428480, esi = the
+// party). A companion that is using a skill is passed over like one that is
+// down, since its controls would stay off until the skill ends. With nobody
+// else to change to, nothing happens.
+BYTE* g_passed_over;  // 临时改过标志的 CCharacterArbiter / whose flags were changed for the call
+bool __cdecl BeforeSwitch() {
+    void* casting = nullptr;
+    for (Mate& m : g_mates) {
+        if (!m.skill || !m.who.entity) continue;
+        if (m.phase == kPreparing) Leave(m, m.who.entity, 1);  // 还没放，先还回去 / not used yet: given back first
+        if (m.phase == kCasting && At<BYTE>(m.skill, kInUse)) casting = m.who.entity;
+    }
+    g_passed_over = nullptr;
+    if (!casting || casting == Lead() || !At<void*>(casting, kArbiter)) return true;
+    bool others = false;
+    for (int i = 0; i < 4; ++i) {
+        void* m = Member(i);
+        others |= m && m != Lead() && m != casting && !Flagged(m, kDying | kDead | kConcussed);
+    }
+    if (!others) return false;
+    BYTE* arbiter = At<BYTE*>(casting, kArbiter);
+    if (!(At<unsigned>(arbiter, kFlags) & kConcussed)) At<unsigned>(arbiter, kFlags) |= kConcussed, g_passed_over = arbiter;
+    return true;
+}
+void __cdecl AfterSwitch() {
+    if (g_passed_over) At<unsigned>(g_passed_over, kFlags) &= ~static_cast<unsigned>(kConcussed);
+    g_passed_over = nullptr;
+}
+void *g_switch_back, *g_switch_on;  // 0x423f60, 0x424060
+#define SWITCH_HOOK(name, original) \
+    __declspec(naked) void name() { \
+        __asm { pushad } \
+        __asm { call BeforeSwitch } \
+        __asm { test al, al } \
+        __asm { popad } \
+        __asm { jz done } \
+        __asm { call original } \
+        __asm { pushad } \
+        __asm { call AfterSwitch } \
+        __asm { popad } \
+        __asm { done: ret } \
+    }
+SWITCH_HOOK(SwitchBack, g_switch_back)
+SWITCH_HOOK(SwitchOn, g_switch_on)
+#undef SWITCH_HOOK
 
 // 每个 AI 单位每帧更新（0x4ede00）；记下敌人 / each unit, every frame: remembers the enemies
 void(__thiscall* g_unit_update)(void*, void*);
@@ -544,8 +616,8 @@ void Push(void* thread, float value) {
     *--At<float*>(thread, kTop) = value;
 }
 
-const Mate* CasterOf(void* thread) {
-    for (const Mate& m : g_mates) {
+Mate* CasterOf(void* thread) {
+    for (Mate& m : g_mates) {
         if (m.skill && m.phase == kCasting && m.thread && At<void*>(m.thread, 0) == thread) return &m;
     }
     return nullptr;
@@ -572,6 +644,17 @@ bool Skip(void* thread, unsigned name, bool method) {
 using Op = int(__thiscall*)(void*);
 Op g_call, g_method, g_start;
 
+// 执行一步，并记下脚本让施放者停用了几次自动控制 / one step; counts the overrides the script puts on its caster
+int Run(Op op, void* thread) {
+    Mate* mate = CasterOf(thread);
+    void* unit = mate && mate->who.entity ? At<void*>(mate->who.entity, kUnit) : nullptr;
+    if (!unit) return op(thread);
+    const int before = At<short>(unit, kOverrides);
+    const int result = op(thread);
+    if (mate->phase == kCasting && mate->who.entity) mate->extra += At<short>(unit, kOverrides) - before;
+    return result;
+}
+
 int __fastcall OnCall(void* thread) {
     if (Ours(thread)) {
         const unsigned name = NameAt(thread);
@@ -584,7 +667,7 @@ int __fastcall OnCall(void* thread) {
             return 0;
         }
     }
-    return g_call(thread);
+    return Run(g_call, thread);
 }
 
 int __fastcall OnMethod(void* thread) {
@@ -605,7 +688,7 @@ int __fastcall OnMethod(void* thread) {
             return result;
         }
     }
-    return g_method(thread);
+    return Run(g_method, thread);
 }
 
 // 另开一个脚本线程：名字、参数个数 / starts another script: its name, the number of arguments
@@ -641,6 +724,15 @@ bool Install() {
     };
     bool ok = true;
     for (const auto& h : hooks) ok &= Expect(At<void*>(Va(h.slot), 0) == Va(h.code), h.slot);
+    // 玩家切换角色的两处调用 / the two calls that switch the player's character
+    struct { unsigned at, code; void* hook; void** old; } const calls[] = {
+        {0x428464, 0x423f60, &SwitchBack, &g_switch_back},
+        {0x428480, 0x424060, &SwitchOn, &g_switch_on},
+    };
+    for (const auto& c : calls) {
+        const BYTE* p = static_cast<BYTE*>(Va(c.at));
+        ok &= Expect(p[0] == 0xe8 && p + 5 + At<int>(const_cast<BYTE*>(p), 1) == Va(c.code), c.at);
+    }
     // 只核对用到的代码 / only code that is used here
     ok &= Is(0x401750, {0x8b, 0x08, 0x85, 0xc9, 0x74, 0x35});              // 弱引用 / weak reference
     ok &= Is(0x4b4810, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8});              // Use
@@ -651,6 +743,9 @@ bool Install() {
     ok &= Is(0x4b4b6d, {0x80, 0x88, 0x18, 0x0a, 0, 0, 0x08});              // 有技能在用 / a skill is in use
     ok &= Is(0x4b4bc0, {0x80, 0x3d});                                      // 能否使用 / can it be used
     ok &= Is(0x4b47aa, {0x80, 0x7e, 0x54, 0x00});
+    ok &= Is(0x423783, {0x8b, 0x49, 0x50, 0xf7, 0xc1, 0, 0x80, 0, 0});     // 能否换到这个角色 / can be switched to
+    ok &= Is(0x423796, {0xf7, 0xc1, 0, 0, 0x01, 0});
+    ok &= Is(0x4ef98e, {0x66, 0x83, 0xb8, 0x6a, 0x01, 0, 0, 0});           // 切换时停掉手柄 / the controls when switching
     ok &= Is(0x4da2a7, {0x53, 0x8b, 0x58, 0x0c});                          // 学会了没有 / learned
     ok &= Is(0x49e584, {0x80, 0x7e, 0x41, 0x00});
     ok &= Is(0x49e5e3, {0x80, 0x7e, 0x41, 0x00});
@@ -678,6 +773,19 @@ bool Install() {
     for (int i = 0; i < 5; ++i) {
         if (g_api->write_memory(Va(hooks[i].slot), &hooks[i].hook, 4)) continue;
         while (i--) g_api->write_memory(Va(hooks[i].slot), hooks[i].old, 4);
+        return false;
+    }
+    for (int i = 0; i < 2; ++i) {
+        *calls[i].old = Va(calls[i].code);
+        BYTE* p = static_cast<BYTE*>(Va(calls[i].at));
+        const int distance = static_cast<int>(static_cast<BYTE*>(calls[i].hook) - p - 5);
+        if (g_api->write_memory(p + 1, &distance, 4)) continue;
+        while (i--) {
+            BYTE* q = static_cast<BYTE*>(Va(calls[i].at));
+            const int before = static_cast<int>(static_cast<BYTE*>(Va(calls[i].code)) - q - 5);
+            g_api->write_memory(q + 1, &before, 4);
+        }
+        for (const auto& h : hooks) g_api->write_memory(Va(h.slot), h.old, 4);
         return false;
     }
     return true;
@@ -723,6 +831,6 @@ extern "C" __declspec(dllexport) BOOL __cdecl SudekiFixModInit(const SudekiFixAp
         return FALSE;
     }
     AddOptions();
-    api->log("companion skills 1.0: ready, level %d", g_level);
+    api->log("companion skills 1.1: ready, level %d", g_level);
     return TRUE;
 }
