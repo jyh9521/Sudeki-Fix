@@ -14,7 +14,7 @@ Tal and Buki, the melee characters:
 
 Ailish and Elco, in first person:
 
-- Hold LT and the view turns smoothly to the enemy near the crosshair and follows it; let go to aim freely again. With no enemy near the crosshair, it locks on as soon as you move close to one.
+- Hold LT and the view turns smoothly to the enemy near the crosshair and follows it; let go to aim freely again. A short press keeps the lock until the next press. With no enemy near the crosshair, it locks on as soon as you move close to one.
 - The left stick moves as usual, so you can circle and shoot. Pushing the right stick slowly adjusts the aim, to the head for example, and the adjustment stays.
 - Push the right stick all the way at once to pick the enemy on that side.
 - Without a lock, the crosshair slows down over an enemy when you aim with the stick, so it is easier to stop there. A mouse is not affected.
@@ -25,7 +25,7 @@ On a keyboard, use either of the first person keys (hold or toggle).
 
 ## Installation
 
-Requires the English GOG version of Sudeki and SudekiFix 0.10.1 or later. Extract `LockOn-1.2.zip` into the game folder, next to `SUDEKI.exe`. It works together with Combo Assist, Skill Aim and Walk Speed.
+Requires the English GOG version of Sudeki and SudekiFix 0.10.1 or later. Extract `LockOn-1.3.zip` into the game folder, next to `SUDEKI.exe`. It works together with Combo Assist, Skill Aim and Walk Speed.
 
 To uninstall, delete the folder `SudekiFix\mods\LockOn`.
 
@@ -48,6 +48,6 @@ Under OPTIONS → Sudeki-Fix Options → Mod Options, effective at once:
 
 ## Status
 
-In testing, not released yet. The lock of the melee characters works in actual play. The marker and the lock in first person, new in 1.2, have passed offline tests that run the game's own code, but have not been confirmed in actual play. Please report problems under [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) and attach `SudekiFix\SudekiFix.log`: its lines with `lock on` say whether the mod is on, and why each lock started, changed or ended.
+In testing, not released yet. The lock of the melee characters and the marker work in actual play. The lock in first person never worked in 1.2; version 1.3 fixes it and has passed offline tests that run the game's own code, but it has not been confirmed in actual play. Please report problems under [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) and attach `SudekiFix\SudekiFix.log`: its lines with `lock on` say whether the mod is on, and why each lock started, failed, changed or ended.
 
 The technical background is in [docs/LOCKON.md](../../docs/LOCKON.md) (in Chinese).

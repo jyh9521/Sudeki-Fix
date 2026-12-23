@@ -1,6 +1,6 @@
 # Package the Lock On mod into dist\LockOn-<version>.zip (extract into the game folder).
 # Run tools\build.ps1 first.
-param([string]$Version = "1.2")
+param([string]$Version = "1.3")
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $stage = Join-Path $root 'build\package-mods\LockOn'

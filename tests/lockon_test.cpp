@@ -320,7 +320,7 @@ int wmain(int argc, wchar_t** argv) {
 
     if (!alone) CHECK(LoadOther(L"combo_assist.dll"));
     if (last) CHECK(LoadOther(L"skill_aim.dll") && LoadOther(L"walk_speed.dll"));
-    CHECK(SudekiFixModInit(&api) && g_options == 4 && Logged("lock on 1.2: ready"));
+    CHECK(SudekiFixModInit(&api) && g_options == 4 && Logged("lock on 1.3: ready"));
     if (!alone && !last) CHECK(LoadOther(L"skill_aim.dll") && LoadOther(L"walk_speed.dll"));
     if (!alone) CHECK(Logged("skill aim 1.") && Logged(": ready, right stick") && !Logged("unexpected") && !Logged("OFF"));
 
@@ -340,6 +340,8 @@ int wmain(int argc, wchar_t** argv) {
     Jump(0x4286c0, &Ret4Stub);
     Jump(0x408690, &DeliverStub);
     Jump(0x4dbc20, &FalseStub);
+    BYTE enter_code[5];
+    memcpy(enter_code, Va(0x4dba40), 5);
     Jump(0x4dba40, &False4Stub);
     Jump(0x4dc720, &NothingStub);
     Jump(0x4ba1c0, &NothingStub);  // the target the game picks by itself
@@ -691,6 +693,33 @@ int wmain(int argc, wchar_t** argv) {
         At<float*>(set, 0x44) = values;
         for (Being* e : {&hero, &a, &b, &c}) At<float>(e->body, kTall) = 1.8f, At<float>(e->body, kMiddle) = 0.9f, At<float>(e->body, kEyes) = 1.7f;
         hero.name.text = "PC_AILISH";
+        // The game's own check (0x4dba40) lets only ranged weapons into first
+        // person in combat, so whatever it accepts has to be able to lock on.
+        static BYTE model[0x100], other_mode[0x100];
+        At<void*>(hero.entity, 0x58) = model;
+        *static_cast<void**>(Va(0x808da0)) = other_mode;
+        TestWrite(Va(0x4dba40), enter_code, sizeof(enter_code));
+        int accepted = 0;
+        for (int weapon = 0; weapon < 0x40; ++weapon) {
+            hero.arbiter[kWeapon] = static_cast<BYTE>(weapon), states = 2;
+            void* arbiter = hero.arbiter;
+            void* fn = Va(0x4dba40);
+            BYTE enters;
+            __asm {
+                push edi
+                push 0
+                mov edi, arbiter
+                call fn
+                mov enters, al
+                pop edi
+            }
+            states = 2 | kStrafing;
+            CHECK(!enters || FitsFirst(hero.entity));
+            accepted += enters;
+        }
+        CHECK(accepted == 1);
+        Jump(0x4dba40, &False4Stub);
+        hero.arbiter[kWeapon] = 0x22;
         BYTE& automatic = *static_cast<BYTE*>(Va(0x7c2f2e));
         automatic = 1;
         float& pitch = At<float>(first_data, kPitch);
@@ -782,6 +811,32 @@ int wmain(int argc, wchar_t** argv) {
             }
         }
         g_first = 2;
+        // A short press keeps the lock until the next press.
+        for (int button_action : {0x3c, 0x3d}) {
+            first_reset();
+            place(a, 25, 12, 0);
+            hold(true, button_action), first_run(0.1f), hold(false, button_action), first_run(2);
+            CHECK(target() == a.entity && std::fabs(yaw_off(a)) < 0.3f);
+            g_log.clear();
+            hold(true, button_action), first_run(1);
+            CHECK(!g_lock.entity && !target() && Logged("released, button"));
+            hold(false, button_action), first_run(0.1f);
+            CHECK(!g_lock.entity);
+            hold(true, button_action), first_run(0.1f);
+            CHECK(target() == a.entity);
+        }
+        // Why a press does nothing is in the log.
+        first_reset();
+        place(a, 120, 12, 0), place(b, 180, 12, 0), place(c, -120, 12, 0);
+        g_log.clear();
+        hold(true), first_run(0.3f);
+        CHECK(!g_lock.entity && Logged("no enemy near the crosshair"));
+        first_reset();
+        g_first = 0;
+        g_log.clear();
+        hold(true), first_run(0.3f);
+        CHECK(!g_lock.entity && Logged("cannot lock on now: turned off in first person"));
+        g_first = 2;
         // The enemy runs across, 6 m a second 8 m away: it stays in the crosshair.
         for (int fps : {30, 60, 240}) {
             dt = 1.0f / fps;
@@ -834,7 +889,7 @@ int wmain(int argc, wchar_t** argv) {
 
         // Held with nobody near the crosshair: nothing, until it comes near one.
         first_reset();
-        place(a, 60, 10, 0), At<DWORD>(b.arbiter, kStates) = 0x8000;
+        place(a, 70, 10, 0), At<DWORD>(b.arbiter, kStates) = 0x8000;
         hold(true), first_run(0.3f);
         CHECK(!g_lock.entity);
         look(1, 0);
@@ -913,7 +968,7 @@ int wmain(int argc, wchar_t** argv) {
         *static_cast<float*>(Va(0x804200)) = *static_cast<float*>(Va(0x804830)) = static_cast<float>(width);
         *static_cast<float*>(Va(0x804204)) = *static_cast<float*>(Va(0x804834)) = static_cast<float>(height);
         first_reset();
-        states = 2, hero.name.text = "PC_Tal";
+        states = 2, hero.name.text = "PC_Tal", hero.arbiter[kWeapon] = 0x10;
         At<float>(camera, 0xd0) = 60 * kDegree, At<float>(camera, 0xd4) = 0.1f, At<float>(camera, 0xd8) = 1000;
         const float eye[3] = {1.5f, 2.6f, 5}, aim_at[3] = {0, 0.9f, -6}, up[3] = {0, 1, 0};
         float look_at[16], inverse[16];
