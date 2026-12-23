@@ -23,7 +23,8 @@ namespace {
 
 const SudekiFixApi* g_api;
 enum { kOriginal, kPoint, kHold };
-int g_aim = kPoint, g_manual = 1, g_hint = 1, g_limit = 30, g_turn_speed = 100;
+constexpr int kTurnSpeed = 50;  // 默认的转向速度，百分比 / the default aiming speed in percent
+int g_aim = kPoint, g_manual = 1, g_hint = 1, g_limit = 30, g_turn_speed = kTurnSpeed;
 bool g_chinese;
 
 template <typename T>
@@ -71,12 +72,16 @@ float g_left[2];
 bool g_hold_camera;
 bool g_attack;         // 刚按下攻击键 / an attack button went down
 
-// 需要选方向的技能，按脚本名里的编号 / the skills with a direction, by the number in the script's name
+// 需要选方向的技能（扇形和直线），按脚本名里的编号。Ailish 0、4 和 Tal 5 虽然也等两秒，
+// 打的是以自己为中心的一圈，朝哪边都一样，不接管（见 docs/SKILLAIM.md）
+// The skills with a direction (cones and lines), by the number in the script's
+// name. Ailish's 0 and 4 and Tal's 5 wait as well, but hit a circle around the
+// character, the same whichever way it faces, and are left alone (docs/SKILLAIM.md).
 struct { const char* character; unsigned skills; } const kAimed[] = {
-    {"PC_Ailish", 1u << 0 | 1u << 1 | 1u << 4},
+    {"PC_Ailish", 1u << 1},
     {"PC_Buki", 1u << 1 | 1u << 2},
     {"PC_Elco", 1u << 0 | 1u << 1 | 1u << 2},
-    {"PC_Tal", 1u << 2 | 1u << 3 | 1u << 5},
+    {"PC_Tal", 1u << 2 | 1u << 3},
 };
 
 bool AimedSkill(void* entity) {
@@ -555,7 +560,7 @@ void AddOptions() {
                 : L"How fast the right stick turns the target area, in both ways of aiming. Lower is more precise.";
     o.min = o.step = 10;
     o.max = 200;
-    o.default_value = 100;
+    o.default_value = kTurnSpeed;
     o.labels = nullptr;
     o.user = &g_turn_speed;
     g_api->add_option(g_api, &o);
@@ -583,7 +588,7 @@ extern "C" __declspec(dllexport) BOOL __cdecl SudekiFixModInit(const SudekiFixAp
     g_manual = api->get_int(api, "ManualRelease", 1) != 0;
     g_limit = std::clamp(api->get_int(api, "WaitLimit", 30), 2, 600);
     g_hint = api->get_int(api, "Hint", 1) != 0;
-    g_turn_speed = std::clamp(api->get_int(api, "TurnSpeed", 100), 10, 200);
+    g_turn_speed = std::clamp(api->get_int(api, "TurnSpeed", kTurnSpeed), 10, 200);
     if (!Install()) {
         api->log("skill aim: OFF, nothing changed. Another mod or SudekiFix 0.14.0/0.14.1 changed the code named above");
         return FALSE;
@@ -592,6 +597,6 @@ extern "C" __declspec(dllexport) BOOL __cdecl SudekiFixModInit(const SudekiFixAp
     g_chinese = Chinese();
     AddOptions();
     api->add_frame_callback(&OnFrame, nullptr);
-    api->log("skill aim 1.3: ready, right stick %d, speed %d%%, release by button %d, at most %d s", g_aim, g_turn_speed, g_manual, g_limit);
+    api->log("skill aim 1.4: ready, right stick %d, speed %d%%, release by button %d, at most %d s", g_aim, g_turn_speed, g_manual, g_limit);
     return TRUE;
 }

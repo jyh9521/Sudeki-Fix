@@ -221,7 +221,9 @@ int wmain(int argc, wchar_t** argv) {
     Put(0x6c9f60, update_code);
     for (unsigned table : kCameras) Put(table + 12, &Camera);
     CHECK(!Logged("vanish"));
-    CHECK(SudekiFixModInit(&api) && g_options == 3 && g_frame && *update_slot == &OnUpdate && Logged("skill aim 1.3: ready"));
+    CHECK(SudekiFixModInit(&api) && g_options == 3 && g_frame && *update_slot == &OnUpdate && Logged("skill aim 1.4: ready"));
+    CHECK(g_turn_speed == 50);
+    g_turn_speed = 100;
     if (others) CHECK(LoadOther(L"walk_speed.dll"));
 
     DWORD old;
@@ -269,7 +271,7 @@ int wmain(int argc, wchar_t** argv) {
     g_move[0xbe] = 8;
     for (int i = 0; i < 3; ++i) At<float>(g_node, 0x70 + i * 4) = 1;
     At<void*>(skill, 0x3c + 2 * 4) = info;
-    At<int>(info, 0xc) = 5;
+    At<int>(info, 0xc) = 3;
     skill[0x6c] = 1;
     At<int>(skill, 0x70) = 2;
 
@@ -425,8 +427,9 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(degrees() == 0);                                          // only sideways counts
     g_aim = kPoint;
 
-    // Which skills
-    const std::map<std::string, std::vector<int>> aimed = {{"PC_Tal", {2, 3, 5}}, {"PC_Buki", {1, 2}}, {"PC_Elco", {0, 1, 2}}, {"PC_Ailish", {0, 1, 4}}, {"NPC_Other", {}}};
+    // Which skills: cones and lines. The circles (Tal 5, Ailish 0 and 4) hit all
+    // around the character and stay the game's, like every other skill.
+    const std::map<std::string, std::vector<int>> aimed = {{"PC_Tal", {2, 3}}, {"PC_Buki", {1, 2}}, {"PC_Elco", {0, 1, 2}}, {"PC_Ailish", {1}}, {"NPC_Other", {}}};
     for (const auto& c : aimed) {
         name.text = c.first.c_str();
         for (int i = 0; i < 7; ++i) {
@@ -435,7 +438,9 @@ int wmain(int argc, wchar_t** argv) {
             begin(0);
             right(1, 0);
             frame();
-            CHECK((degrees() > 1) == wanted);
+            CHECK((degrees() > 1) == wanted && g_hold_camera == wanted && !!g_wait.entity == wanted);
+            right(0, 0), frame();
+            CHECK(!g_hold_camera || wanted);
             g_manual = 1;
             begin(0);
             CHECK((until_over(300) == 300) == wanted);              // the others go off by themselves
@@ -443,7 +448,7 @@ int wmain(int argc, wchar_t** argv) {
         }
     }
     name.text = "PC_Tal";
-    At<int>(info, 0xc) = 5;
+    At<int>(info, 0xc) = 3;
 
     // Release by button, with either setting of the sticks.
     auto press = [&](int action, int down = 1) { g_queue.push_back({action, 0, down, down * 1.0f, 0, 0, 0}); };
@@ -613,7 +618,7 @@ int wmain(int argc, wchar_t** argv) {
     begin(0);
     g_log.clear();
     frame();
-    CHECK(Logged("PC_Tal skill 5 waits for a direction"));
+    CHECK(Logged("PC_Tal skill 3 waits for a direction"));
     right(1, 0);
     for (int i = 0; i < 30; ++i) frame();
     press(0x2c);

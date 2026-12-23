@@ -4,14 +4,18 @@
 
 ## 原版规则
 
-技能脚本在 `Data/SOLWORLDM.gex` 里。`StartConeTargetedSkill`、`StartLineTargetedSkill`、`StartCircleTargetedSkill` 和 `StartNonTargetedSkill` 都是先 `EnableSkillTargettingMode(true)`（0x429570），播放地面范围特效，循环等到 `ShouldSkillTargettingModeBeActive`（0x429610）为假，再收掉特效、放出技能。需要选方向的技能按脚本编号是：
+技能脚本在 `Data/SOLWORLDM.gex` 里。`StartConeTargetedSkill`、`StartLineTargetedSkill`、`StartCircleTargetedSkill` 和 `StartNonTargetedSkill` 都是先 `EnableSkillTargettingMode(true)`（0x429570），播放地面范围特效，循环等到 `ShouldSkillTargettingModeBeActive`（0x429610）为假，再收掉特效、放出技能。四个角色的全部技能脚本逐个核对的结果（按脚本编号；没列出的都用 `StartNonTargetedSkill` 或不等待）：
 
-| 角色 | 编号 |
-|---|---|
-| Ailish | 0、1、4 |
-| Buki | 1、2 |
-| Elco | 0、1、2 |
-| Tal | 2、3、5 |
+| 角色 | 扇形 | 直线 | 圆形 |
+|---|---|---|---|
+| Ailish | | 1 | 0、4 |
+| Buki | 1 | 2 | |
+| Elco | 0、2 | 1 | |
+| Tal | 3 | 2 | 5 |
+
+圆形技能的攻击范围在 `PC_AILISH.area`、`PC_TAL.area` 里（Celestial Circle、Permaforce、StrengthOfSword），都是球形，偏移为 0，以角色为中心，与朝向无关。所以真正需要选方向的只有扇形和直线。
+
+Tal 1（剑刃之舞）和 Buki 0 放出后由脚本用 `SetMovementMode(1)`（0x429330，写 +0x23c）和 `SetDirectMoveSpeed`（0x429350，写 +0x1d4；Tal 2，Buki 3）让左摇杆直接移动角色，只有这两个技能这样做。这段时间倒计时已经结束，本模组不起作用。
 
 `CGamePadControlComponent`（0x808da4 指向唯一的对象，虚表 0x6c9f5c）：
 
@@ -30,12 +34,12 @@
 
 ## 模组做的事
 
-源码 [mods/SkillAim](../mods/SkillAim/)，是 SudekiFix 插件（需要 0.10.1 以上）。只在上表的技能等待方向时起作用。
+源码 [mods/SkillAim](../mods/SkillAim/)，是 SudekiFix 插件（需要 0.10.1 以上）。只在上表的扇形和直线技能等待方向时起作用；1.3 及以前还接管了圆形技能，1.4 去掉。
 
 | 设置 | 作用 |
 |---|---|
 | `RightStick` | 1、2：左摇杆只移动，右摇杆只转向。1 = 朝右摇杆指的方向转，最快每秒 540°；2 = 左右推住持续转，推满每秒 270° |
-| `TurnSpeed` | 上面两种转速的百分比，10 到 200，默认 100。按帧时间计算，与帧率无关 |
+| `TurnSpeed` | 上面两种转速的百分比，10 到 200，默认 50（1.3 是 100，玩家反馈太快）。按帧时间计算，与帧率无关 |
 | `ManualRelease` | 1：剩余时间保持不变，按下动作 0x2c 到 0x2e 之一才放出 |
 | `WaitLimit` | 手动释放最多等待的秒数，之后按原版倒计时放出 |
 | `Hint` | 等待按键时的屏幕提示 |
