@@ -8,7 +8,7 @@
 
 #include "../include/sudekifix_api.h"
 
-#define SUDEKIFIX_VERSION "0.13.1"
+#define SUDEKIFIX_VERSION "0.14.0"
 
 namespace sfx {
 
@@ -33,6 +33,7 @@ struct Config {
     int vertical_look = 1;      // 1: right stick and mouse tilt the camera, 0: they zoom
     int vertical_invert = 0;    // 1: stick up looks down
     int vertical_speed = 100;   // percent, 10 to 500
+    int skill_aim_right_stick = 1;  // 1: it turns the character while a skill is aimed, 0: always the camera
     // [Interface]
     int ui_proportions = 1;     // 0: stretched to the screen like the original
     int ui_size = 100;          // percent, 50 to 100
@@ -77,6 +78,7 @@ bool CheckCameraCode();
 bool CheckCameraSpringCode();
 bool CheckCameraCollisionCode();
 bool CheckCameraTiltCode();
+bool CheckSkillAimCode();
 bool CheckVoiceCode();
 bool CheckUiCode();
 void InstallDisplay();

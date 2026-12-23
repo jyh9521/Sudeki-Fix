@@ -182,6 +182,16 @@ int wmain(int argc, wchar_t** argv) {
     DWORD packet = s.dwPacketNumber;
     Read(&s);
     CHECK(!PadInUse() && s.dwPacketNumber != packet && s.Gamepad.sThumbLX == 3000);
+    float right[2];
+    g_state.Gamepad.sThumbRX = 16384, g_state.Gamepad.sThumbRY = -32768;
+    Read(&s);
+    RightStick(&right[0], &right[1]);
+    CHECK(right[0] == 0.5f && right[1] == -1);
+    g_state.Gamepad.sThumbRX = g_state.Gamepad.sThumbRY = 0;
+    Read(&s);
+    RightStick(&right[0], &right[1]);
+    CHECK(right[0] == 0 && right[1] == 0);
+    NoteKeyboardInput();
     g_state.Gamepad.wButtons = XINPUT_GAMEPAD_A;
     g_state.dwPacketNumber++;
     Read(&s);

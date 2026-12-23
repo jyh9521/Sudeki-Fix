@@ -23,6 +23,7 @@ std::vector<PadArt> LoadPadArt(const std::wstring& game_dir);
 void InstallPad(HMODULE game);
 bool PadInUse();                            // the player's last input came from a controller
 void NoteKeyboardInput();
+void RightStick(float* x, float* y);        // -1 to 1, above 0: right and up; no dead zone
 void UpdatePadIcons(IDirect3DDevice9* dev);  // once per frame
 
 // Button remapping, [PadMap] in SudekiFix.ini. It applies while the player is
