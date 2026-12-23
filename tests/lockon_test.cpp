@@ -129,7 +129,7 @@ struct Being {
         At<void*>(item, 0x100) = node + 4;
         for (int i = 0; i < 3; ++i) At<float>(node, 0x70 + i * 4) = 1;
         for (int i = 0; i < 4; ++i) At<float>(node, 0xc0 + i * 20) = 1;
-        At<WORD>(targeter, kRange) = 0x4d00;  // 20, as 0x4b7e60 sets it
+        At<WORD>(targeter, 0x62) = 0;  // "Lockon auto break radius" of PC_TAL and PC_BUKI in SOLData.baf
         At<DWORD>(targeter, kKinds) = 0x2000008;
         targeter[kFlags] = 2;
         move[0xbe] = 8;
@@ -238,7 +238,7 @@ int wmain(int argc, wchar_t** argv) {
 
     if (!alone) CHECK(LoadOther(L"combo_assist.dll"));
     if (last) CHECK(LoadOther(L"skill_aim.dll") && LoadOther(L"walk_speed.dll"));
-    CHECK(SudekiFixModInit(&api) && g_options == 2 && Logged("lock on 1.0: ready"));
+    CHECK(SudekiFixModInit(&api) && g_options == 2 && Logged("lock on 1.1: ready"));
     if (!alone && !last) CHECK(LoadOther(L"skill_aim.dll") && LoadOther(L"walk_speed.dll"));
     if (!alone) CHECK(Logged("skill aim 1.") && Logged(": ready, right stick") && !Logged("unexpected") && !Logged("OFF"));
 
@@ -475,10 +475,27 @@ int wmain(int argc, wchar_t** argv) {
     b.Place(50, 50), c.Place(50, 50);
     button(0x3c);
     g_log.clear();
-    a.Place(0, -23), run(0.1f);
+    a.Place(0, -19), run(1);
+    CHECK(target() == a.entity);
+    a.Place(hero.X(), hero.Z() - 23), run(0.1f);
     CHECK(!g_lock.entity && !target() && Logged("too far"));
     button(0x3c);
     CHECK(!g_lock.entity && !target() && Logged("no enemy within reach"));
+    // Others keep the distance the game has for them.
+    reset();
+    SetTarget(hero.targeter, a.entity), LockTarget(hero.targeter);
+    CHECK(target() == a.entity);
+    UpdateTargeter(hero.targeter);
+    CHECK(!target());
+    // Held for minutes without the game letting go once.
+    reset();
+    g_log.clear();
+    button(0x3c);
+    for (int i = 0; i < 60 * 120; ++i) {
+        frame();
+        CHECK(target() == a.entity && g_lock.relocks == 0);
+    }
+    CHECK(!Logged("released"));
     // The game lets go: locked again, but no fight over it.
     reset();
     button(0x3c);
@@ -541,9 +558,11 @@ int wmain(int argc, wchar_t** argv) {
     At<void*>(pad, kPadEntity) = hero.entity;
     // A character that no longer exists is not touched.
     reset();
+    At<WORD>(hero.targeter, 0x62) = 0x4d00;  // 20: the game itself keeps the target
     button(0x3c);
     At<void*>(group, kMembers) = nullptr, At<void*>(pad, kPadEntity) = partner.entity, frame();
     CHECK(!g_lock.entity && target() == a.entity);
+    At<WORD>(hero.targeter, 0x62) = 0;
     At<void*>(group, kMembers) = hero.entity, At<void*>(pad, kPadEntity) = hero.entity;
     Unlock(hero.targeter);
 

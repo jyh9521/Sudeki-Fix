@@ -37,7 +37,7 @@ constexpr unsigned kLookAllowed = 4;  // kControls：战斗中游戏清掉它 / 
 enum { kOwner = 0x10, kName = 0x38, kNode = 0x44, kMovement = 0x80, kTurning = 0x8c, kArbiter = 0x90, kTargeter = 0xac };
 enum { kPosition = 0x18, kFacing = 0x50 };                        // 节点 / node
 enum { kStates = 0x50, kWeapon = 0x58, kLocks = 0x60 };           // CCharacterArbiter
-enum { kTarget = 0x54, kRange = 0x62, kKinds = 0x7c, kFlags = 0x84 };  // CTargeter
+enum { kTarget = 0x54, kKinds = 0x7c, kFlags = 0x84 };  // CTargeter
 enum { kMembers = 0x90, kMemberSize = 0xc, kMemberCount = 4, kInCombat = 0xd4 };  // CGroupPlayers
 // 镜头和它的数据 / the camera and its data
 enum { kCameraNode = 0x34, kYaw = 0x64, kNodeForward = 0xb0, kNodePlace = 0xc0 };
@@ -56,6 +56,9 @@ constexpr float kMouseFlick = 35 * kDegree;       // 原本会让镜头转过的
 constexpr float kSlack = 5 * kDegree;             // 镜头不必正对目标 / the camera need not point at the target exactly
 constexpr float kMostTurn = 240 * kDegree;        // 每秒 / per second
 constexpr int kMost = 15;
+// 选目标和放开的距离。游戏给 Tal 和 Buki 的是 0，见 OnInReach
+// How far targets are picked and kept. The game has 0 for Tal and Buki, see OnInReach.
+constexpr float kReach = 20, kLetGo = 22;
 
 struct Ptr { void* object; void* previous; void* next; };  // 会自动清空的指针 / cleared when the object goes
 void* g_make_ptr;     // 0x412e90: ecx
@@ -94,13 +97,6 @@ const char* Name(void* entity) {
     void* name = entity ? At<void*>(entity, kName) : nullptr;
     const char* text = name ? At<const char*>(name, 4) : nullptr;
     return text ? text : "?";
-}
-
-float Half(WORD h) {
-    const int exponent = h >> 10 & 0x1f;
-    if (!exponent) return 0;
-    const float v = std::ldexp(1.0f + (h & 0x3ff) / 1024.0f, exponent - 15);
-    return h & 0x8000 ? -v : v;
 }
 
 // 从上往下看，a 顺时针转到 b 的角度 / clockwise from a to b, seen from above
@@ -287,8 +283,6 @@ void* Acquire(void* entity, float radius, const float* ahead) {
     return nullptr;
 }
 
-float Range(void* entity) { return std::clamp(Half(At<WORD>(At<void*>(entity, kTargeter), kRange)), 5.0f, 60.0f); }
-
 void Release(const char* why) {
     if (!g_lock.entity) return;
     // 角色可能已经不在了 / the character may be gone
@@ -306,7 +300,7 @@ void Switch(void* entity, bool right) {
     float x, z;
     Way(entity, current, &x, &z);
     Enemy list[kMost];
-    const int n = Enemies(entity, Range(entity) - 1, list);
+    const int n = Enemies(entity, kReach, list);
     for (int i = 0; i < n; ++i) {
         list[i].score = Angle(x, z, list[i].x, list[i].z) * (right ? 1 : -1);
     }
@@ -329,6 +323,8 @@ void Switch(void* entity, bool right) {
 bool Keep(void* entity) {
     if (void* target = Locked(entity)) {
         void* arbiter = At<void*>(target, kArbiter);
+        float x, z;
+        if (Way(entity, target, &x, &z) > kLetGo) return Release("target too far away"), false;
         if (arbiter && !(At<DWORD>(arbiter, kStates) & kDead)) {
             g_lock.target = target;
             return true;
@@ -336,14 +332,14 @@ bool Keep(void* entity) {
         Unlock(At<void*>(entity, kTargeter));
     }
     Enemy list[kMost];
-    const int n = Enemies(entity, Range(entity) * 1.5f, list);
+    const int n = Enemies(entity, kLetGo + 5, list);
     bool alive = false;
     float distance = 0;
     for (int i = 0; i < n; ++i) {
         if (list[i].entity == g_lock.target) alive = true, distance = list[i].distance;
     }
     if (alive) {
-        if (distance > Range(entity) - 0.5f) return Release("target too far away"), false;
+        if (distance > kLetGo) return Release("target too far away"), false;
         // 被游戏放开（例如脚本）；不要和它争 / let go by the game, such as by a script; no fighting over it
         const ULONGLONG now = GetTickCount64();
         if (now - g_lock.relocked > 2000) g_lock.relocks = 0;
@@ -351,10 +347,21 @@ bool Keep(void* entity) {
         if (++g_lock.relocks > 5 || !Take(entity, g_lock.target)) return Release("by the game"), false;
         return true;
     }
-    void* next = Acquire(entity, Range(entity) - 1, &At<float>(At<void*>(entity, kNode), kFacing));
+    void* next = Acquire(entity, kReach, &At<float>(At<void*>(entity, kNode), kFacing));
     if (!next) return Release("no enemy left"), false;
     LogSome("lock on: target gone, next is %s", Name(next));
     return true;
+}
+
+// 代替 0x4b9ab0 里对 0x4b95b0 的两处调用：锁定的目标还在距离以内吗。游戏数据里 Tal 和
+// Buki 的“Lockon auto break radius”是 0，照它判断每帧都会放开。
+// In place of the two calls of 0x4b95b0 in 0x4b9ab0: is the locked target still
+// near enough? In the game's data "Lockon auto break radius" is 0 for Tal and
+// Buki, so every lock would end in the next frame.
+int(__stdcall* g_in_reach)(void* targeter, void* entity, float range, float angle);
+int __stdcall OnInReach(void* targeter, void* entity, float range, float angle) {
+    if (g_lock.entity && At<void*>(targeter, kOwner) == g_lock.entity) range = kLetGo + 5, angle = -1;  // Keep 决定何时放开 / Keep decides when to let go
+    return g_in_reach(targeter, entity, range, angle);
 }
 
 bool Held(void* pad, int button) { return At<int>(pad, button) == 1 || At<int>(pad, button) == 2; }
@@ -379,7 +386,7 @@ void __stdcall OnWalk(void* pad, float seconds) {
         float ahead[3];
         if (ToWorld(pad, 0, 1, ahead) <= 0) std::copy_n(&At<float>(At<void*>(entity, kNode), kFacing), 3, ahead);
         g_lock = {};
-        if (void* target = Acquire(entity, Range(entity) - 1, ahead)) {
+        if (void* target = Acquire(entity, kReach, ahead)) {
             g_lock.entity = entity;
             float x, z;
             const float distance = Way(entity, target, &x, &z);
@@ -578,6 +585,7 @@ bool Install() {
     ok &= Is(0x4b9610, {0x51, 0x56, 0x57, 0x8b, 0xf8, 0xf6, 0x87, 0x84, 0, 0, 0, 1});      // 锁定 / lock
     ok &= Is(0x4b9680, {0x51, 0x80, 0xa2, 0x84, 0, 0, 0, 0xfe, 0x8d, 0x42, 0x54});         // 放开 / unlock
     ok &= Is(0x4b9d20, {0x56, 0x8b, 0x74, 0x24, 0x08, 0x3b, 0x77, 0x10});                  // 设目标 / set the target
+    ok &= IsCall(0x4b9b44, 0x4b95b0) & IsCall(0x4b9b7b, 0x4b95b0);                         // 锁定的距离 / how far a lock lasts
     ok &= Is(0x434c20, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8, 0x83, 0xec, 0x34});            // 附近的对象 / what is around
     ok &= Is(0x434ddf, {0xc2, 0x18, 0});
     ok &= Is(0x412e90, {0x8b, 0xc1, 0x33, 0xc9, 0x89, 0x08});
@@ -599,13 +607,14 @@ bool Install() {
     g_make_ptr = Va(0x412e90), g_drop_ptr = Va(0x4015e0);
     g_list = reinterpret_cast<decltype(g_list)>(Va(0x434c20));
     g_set_target = Va(0x4b9d20), g_lock_target = Va(0x4b9610), g_unlock = Va(0x4b9680);
+    g_in_reach = reinterpret_cast<decltype(g_in_reach)>(Va(0x4b95b0));
     g_face = Va(0x4b6e50), g_shape = Va(0x4289d0);
     g_to_world = reinterpret_cast<decltype(g_to_world)>(Va(0x4291a0));
     g_go = reinterpret_cast<decltype(g_go)>(Va(0x4dae80));
     g_walk = reinterpret_cast<decltype(g_walk)>(Va(0x428b00));
     g_displace = Va(0x4c3506), g_from_walking = Va(0x4c381b);
 
-    struct Patch { void* at; BYTE bytes[6]; unsigned size; BYTE old[6]; } patches[10] = {};
+    struct Patch { void* at; BYTE bytes[6]; unsigned size; BYTE old[6]; } patches[12] = {};
     patches[0].at = static_cast<BYTE*>(Va(0x4285c4)) + 1, patches[0].size = 4;
     At<int>(patches[0].bytes, 0) = reinterpret_cast<int>(&OnWalk) - reinterpret_cast<int>(Va(0x4285c9));
     // 从函数开头进入，技能瞄准改的是调用它的指令，两者互不影响
@@ -623,8 +632,13 @@ bool Install() {
         patches[6 + i].at = slot, patches[6 + i].size = 4;
         At<int>(patches[6 + i].bytes, 0) = reinterpret_cast<int>(&OnCameraTurn);
     }
+    const unsigned reach[] = {0x4b9b44, 0x4b9b7b};
+    for (int i = 0; i < 2; ++i) {
+        patches[10 + i].at = static_cast<BYTE*>(Va(reach[i])) + 1, patches[10 + i].size = 4;
+        At<int>(patches[10 + i].bytes, 0) = reinterpret_cast<int>(&OnInReach) - reinterpret_cast<int>(Va(reach[i] + 5));
+    }
     for (Patch& p : patches) memcpy(p.old, p.at, p.size);
-    for (int i = 0; i < 10; ++i) {
+    for (int i = 0; i < 12; ++i) {
         if (g_api->write_memory(patches[i].at, patches[i].bytes, patches[i].size)) continue;
         while (i--) g_api->write_memory(patches[i].at, patches[i].old, patches[i].size);
         g_api->log("lock on: the game's code could not be changed");
@@ -684,6 +698,6 @@ extern "C" __declspec(dllexport) BOOL __cdecl SudekiFixModInit(const SudekiFixAp
         return FALSE;
     }
     AddOptions();
-    api->log("lock on 1.0: ready, %s, camera %d", g_enabled ? "on" : "off", g_follow);
+    api->log("lock on 1.1: ready, %s, camera %d", g_enabled ? "on" : "off", g_follow);
     return TRUE;
 }

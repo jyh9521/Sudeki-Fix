@@ -16,7 +16,7 @@
 
 ## 安装
 
-需要 GOG 英文版《Sudeki》和 SudekiFix 0.10.1 以上。把 `LockOn-1.0.zip` 解压到游戏目录（与 `SUDEKI.exe` 同级）。可以和连招辅助、技能瞄准、移动速度模组一起用。
+需要 GOG 英文版《Sudeki》和 SudekiFix 0.10.1 以上。把 `LockOn-1.1.zip` 解压到游戏目录（与 `SUDEKI.exe` 同级）。可以和连招辅助、技能瞄准、移动速度模组一起用。
 
 卸载：删除 `SudekiFix\mods\LockOn` 文件夹。
 
@@ -37,6 +37,6 @@
 
 ## 状态
 
-测试中，尚未发布。1.0 通过了离线检查（用游戏自己的代码验证），还没有经过游戏内验收。遇到问题请到 [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) 反馈，并附上 `SudekiFix\SudekiFix.log`，里面 `lock on` 开头的行写明模组是否启用，以及每次锁定、换目标和取消的原因。
+测试中，尚未发布。1.1 改正了 1.0 锁定后马上失效的问题，通过了离线检查（用游戏自己的代码验证），还没有经过游戏内验收。遇到问题请到 [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) 反馈，并附上 `SudekiFix\SudekiFix.log`，里面 `lock on` 开头的行写明模组是否启用，以及每次锁定、换目标和取消的原因。
 
 原理和依据见 [docs/LOCKON.md](../../docs/LOCKON.md)。
