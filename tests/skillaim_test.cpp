@@ -51,7 +51,7 @@ static int __cdecl TestInt(const SudekiFixApi*, const char* key, int fallback) {
 static BOOL __cdecl TestSet(const SudekiFixApi*, const char*, int) { return TRUE; }
 static int g_options;
 static BOOL __cdecl TestOption(const SudekiFixApi*, const SudekiFixOption* o) {
-    CHECK(o->name && o->info && o->labels && o->changed && o->user && (o->max - o->min) % o->step == 0);
+    CHECK(o->name && o->info && (o->labels || o->max > 2) && o->changed && o->user && (o->max - o->min) % o->step == 0);
     ++g_options;
     return TRUE;
 }
@@ -221,7 +221,7 @@ int wmain(int argc, wchar_t** argv) {
     Put(0x6c9f60, update_code);
     for (unsigned table : kCameras) Put(table + 12, &Camera);
     CHECK(!Logged("vanish"));
-    CHECK(SudekiFixModInit(&api) && g_options == 2 && g_frame && *update_slot == &OnUpdate && Logged("skill aim 1.2: ready"));
+    CHECK(SudekiFixModInit(&api) && g_options == 3 && g_frame && *update_slot == &OnUpdate && Logged("skill aim 1.3: ready"));
     if (others) CHECK(LoadOther(L"walk_speed.dll"));
 
     DWORD old;
@@ -397,15 +397,18 @@ int wmain(int argc, wchar_t** argv) {
         walk(true);
         CHECK(moves(0, -0.05));
 
-        // Speed does not depend on the frame rate.
-        for (int fps : {30, 60, 240}) {
+        // Speed does not depend on the frame rate and follows the setting.
+        for (int percent : {10, 50, 100, 200}) for (int fps : {30, 60, 144, 240}) {
+            g_turn_speed = percent;
             dt = 1.0f / fps;
             begin(0);
             right(aim == kPoint ? 0.02f : 1.0f, aim == kPoint ? -0.99f : 0.0f);
-            for (int i = 0; i < fps / 5; ++i) frame();
-            CHECK(std::fabs(degrees() - (aim == kPoint ? 108 : 54)) < 0.2);
+            for (int i = 0; i < fps / 6; ++i) frame();
+            const double wanted = (aim == kPoint ? 540 : 270) * percent / 100.0 * (fps / 6) / fps;
+            CHECK(std::fabs(degrees() - (wanted > 179 ? 178.8 : wanted)) < 0.4);
         }
         dt = 1.0f / 60;
+        g_turn_speed = 100;
 
         // Where the game turns the character with the right stick itself.
         begin(0);

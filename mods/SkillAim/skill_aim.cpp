@@ -23,7 +23,7 @@ namespace {
 
 const SudekiFixApi* g_api;
 enum { kOriginal, kPoint, kHold };
-int g_aim = kPoint, g_manual = 1, g_hint = 1, g_limit = 30;
+int g_aim = kPoint, g_manual = 1, g_hint = 1, g_limit = 30, g_turn_speed = 100;
 bool g_chinese;
 
 template <typename T>
@@ -42,7 +42,7 @@ enum { kYaw = 0x64, kZoom = 0x68, kPitch = 0x6c };
 
 constexpr float kDeadZone = 0.24f;  // 与游戏相同 / the game's own
 constexpr float kPi = 3.14159265f;
-constexpr float kPointSpeed = 540 * kPi / 180, kHoldSpeed = 270 * kPi / 180;  // 每秒 / per second
+constexpr float kPointSpeed = 540 * kPi / 180, kHoldSpeed = 270 * kPi / 180;  // 每秒，乘以转向速度 / per second, times the turning speed
 
 void* g_face;       // 0x4b6e50: edi = turning, eax = direction, stack: 1 at once; ret 4
 void* g_set_speed;  // 0x4db070: ecx = arbiter, stack: speed, 1.0; ret 8
@@ -179,15 +179,16 @@ void Aim(void* pad, void* entity, const float* right, float seconds) {
     const float* f = &At<float>(node, kFacing);
     if (!(f[0] * f[0] + f[2] * f[2] > 1e-4f)) return;
     float angle;
+    const float speed = g_turn_speed / 100.0f;
     if (g_aim == kPoint) {
         float way[3];
         if (ToWorld(pad, right[0], right[1], way) <= 0) return;
         angle = std::atan2(way[2] * f[0] - way[0] * f[2], way[0] * f[0] + way[2] * f[2]);
-        angle = std::clamp(angle, -kPointSpeed * seconds, kPointSpeed * seconds);
+        angle = std::clamp(angle, -kPointSpeed * speed * seconds, kPointSpeed * speed * seconds);
     } else {
         const float push = std::min((std::fabs(right[0]) - kDeadZone) / (1 - kDeadZone), 1.0f);
         if (push <= 0) return;
-        angle = kHoldSpeed * push * (1 + push) / 2 * seconds;  // 轻推更细 / finer when pushed a little
+        angle = kHoldSpeed * speed * push * (1 + push) / 2 * seconds;  // 轻推更细 / finer when pushed a little
         if (right[0] < 0) angle = -angle;
     }
     g_wait.turned = true;
@@ -279,8 +280,8 @@ const char* Character(void* entity) {
 void LogStart(void* entity, float seconds) {
     void* skill = At<void*>(entity, kSkill);
     void* info = At<void*>(skill, 0x3c + At<int>(skill, 0x70) * 4);
-    g_api->log("skill aim: %s skill %u waits for a direction, %.1f s in the original (right stick %d, release by button %d)",
-               Character(entity), At<unsigned>(info, 0xc), seconds, g_aim, g_manual);
+    g_api->log("skill aim: %s skill %u waits for a direction, %.1f s in the original (right stick %d, speed %d%%, release by button %d)",
+               Character(entity), At<unsigned>(info, 0xc), seconds, g_aim, g_turn_speed, g_manual);
 }
 void LogEnd(void* pad) {
     if (!g_wait.entity) return;
@@ -548,11 +549,23 @@ void AddOptions() {
     o.user = &g_aim;
     g_api->add_option(g_api, &o);
 
+    o.key = "TurnSpeed";
+    o.name = zh ? L"技 能 转 向 速 度" : L"Skill Aiming Speed";
+    o.info = zh ? L"右 摇 杆 转 动 技 能 范 围 的 速 度， 指 向 和 左 右 旋 转 都 有 效。 调 低 更 容 易 对 准。"
+                : L"How fast the right stick turns the target area, in both ways of aiming. Lower is more precise.";
+    o.min = o.step = 10;
+    o.max = 200;
+    o.default_value = 100;
+    o.labels = nullptr;
+    o.user = &g_turn_speed;
+    g_api->add_option(g_api, &o);
+
     o.key = "ManualRelease";
     o.name = zh ? L"技 能 释 放 方 式" : L"Skill Release";
     o.info = zh ? L"选 好 方 向 后 按 攻 击 键 释 放， 或 者 像 原 版 一 样 自 动 释 放。"
                 : L"Skills with a target area wait for the attack button, or go off by themselves as in the original.";
-    o.max = o.default_value = 1;
+    o.min = 0;
+    o.max = o.step = o.default_value = 1;
     o.labels = kManual[zh];
     o.user = &g_manual;
     g_api->add_option(g_api, &o);
@@ -570,6 +583,7 @@ extern "C" __declspec(dllexport) BOOL __cdecl SudekiFixModInit(const SudekiFixAp
     g_manual = api->get_int(api, "ManualRelease", 1) != 0;
     g_limit = std::clamp(api->get_int(api, "WaitLimit", 30), 2, 600);
     g_hint = api->get_int(api, "Hint", 1) != 0;
+    g_turn_speed = std::clamp(api->get_int(api, "TurnSpeed", 100), 10, 200);
     if (!Install()) {
         api->log("skill aim: OFF, nothing changed. Another mod or SudekiFix 0.14.0/0.14.1 changed the code named above");
         return FALSE;
@@ -578,6 +592,6 @@ extern "C" __declspec(dllexport) BOOL __cdecl SudekiFixModInit(const SudekiFixAp
     g_chinese = Chinese();
     AddOptions();
     api->add_frame_callback(&OnFrame, nullptr);
-    api->log("skill aim 1.2: ready, right stick %d, release by button %d, at most %d s", g_aim, g_manual, g_limit);
+    api->log("skill aim 1.3: ready, right stick %d, speed %d%%, release by button %d, at most %d s", g_aim, g_turn_speed, g_manual, g_limit);
     return TRUE;
 }
