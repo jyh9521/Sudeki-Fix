@@ -6,7 +6,10 @@
 // (0x427cf0), the walking code (0x428b00, 0x4dae80), the list of enemies
 // (0x434c20), the target (0x4b9610, 0x4b9680, 0x4b9ab0, 0x4b9d20), the
 // movement of the walking animation (0x4c3650, 0x4c3500) and the turning of
-// the camera (0x47ccd0, 0x556f70). Characters, animation and events are made up.
+// the camera (0x47ccd0, 0x556f70); in first person the turning (0x4b7000,
+// 0x4b7890) and the camera's pitch (0x5a0260); for the marker the matrices of
+// the camera (0x5d3a20, 0x5d3de0). Characters, animation and events are made up.
+// "picture <file.bmp>" as further arguments saves what the marker looks like.
 #include "../mods/LockOn/lock_on.cpp"
 
 #include <string>
@@ -34,7 +37,8 @@ static void __cdecl TestLog(const char* format, ...) {
     g_log += line, g_log += '\n';
 }
 static bool Logged(const char* text) { return g_log.find(text) != std::string::npos; }
-static void __cdecl OtherFrame(SudekiFixFrameCallback, void*) {}
+static SudekiFixFrameCallback g_frame;
+static void __cdecl OtherFrame(SudekiFixFrameCallback f, void*) { g_frame = f; }
 static BOOL __cdecl OtherOption(const SudekiFixApi*, const SudekiFixOption*) { return TRUE; }
 static SudekiFixApi g_other_api;
 static bool LoadOther(const wchar_t* name) {
@@ -211,6 +215,83 @@ static void __fastcall Camera(void* self, void*, void* camera, void* data, float
     Look();
 }
 
+// ---------------------------------------------------------- first person
+static void __stdcall NoDirection(void*, void*, void* data) { --At<int>(data, 4); }
+static void __stdcall NoView(void*, void* data, float) { --At<int>(data, 4); }
+
+static void* __fastcall NoHandle(void*, void*, void** out) { return out[0] = out[1] = out[2] = nullptr, out; }
+static void* __fastcall SomePlace(void*) { static float place[4]; return place; }
+
+// The game's imports from Direct3D's helper library, by name.
+static bool UseD3dx(HMODULE d3dx) {
+    BYTE* base = g_image;
+    const auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    int found = 0;
+    for (auto* d = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress); d->Name; ++d) {
+        if (_strnicmp(reinterpret_cast<char*>(base + d->Name), "d3dx9", 5)) continue;
+        const auto* names = reinterpret_cast<DWORD*>(base + d->OriginalFirstThunk);
+        for (int i = 0; names[i]; ++i) {
+            void* fn = reinterpret_cast<void*>(GetProcAddress(d3dx, reinterpret_cast<char*>(base + names[i] + 2)));
+            if (fn) TestWrite(base + d->FirstThunk + i * 4, &fn, 4), ++found;
+        }
+    }
+    return found > 10;
+}
+
+static void Matrices(void* camera) {
+    void* project = Va(0x5d3a20);
+    void* view = Va(0x5d3de0);
+    __asm {
+        pushad
+        mov edi, camera
+        call project
+        popad
+        pushad
+        mov eax, camera
+        call view
+        popad
+    }
+}
+
+static IDirect3DDevice9* Device(int width, int height) {
+    IDirect3D9* d3d = Direct3DCreate9(D3D_SDK_VERSION);
+    HWND wnd = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, width, height, nullptr, nullptr, nullptr, nullptr);
+    D3DPRESENT_PARAMETERS pp = {};
+    pp.BackBufferWidth = width, pp.BackBufferHeight = height, pp.BackBufferFormat = D3DFMT_X8R8G8B8;
+    pp.SwapEffect = D3DSWAPEFFECT_DISCARD, pp.Windowed = TRUE, pp.hDeviceWindow = wnd;
+    pp.EnableAutoDepthStencil = TRUE, pp.AutoDepthStencilFormat = D3DFMT_D24S8;
+    IDirect3DDevice9* dev = nullptr;
+    if (d3d) d3d->CreateDevice(0, D3DDEVTYPE_HAL, wnd, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, &dev);
+    if (dev) return dev;
+    // While the screen is locked only this kind can be made.
+    IDirect3D9Ex* extended = nullptr;
+    IDirect3DDevice9Ex* made = nullptr;
+    if (SUCCEEDED(Direct3DCreate9Ex(D3D_SDK_VERSION, &extended))) extended->CreateDeviceEx(0, D3DDEVTYPE_HAL, wnd, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, nullptr, &made);
+    return made;
+}
+static std::vector<DWORD> Pixels(IDirect3DDevice9* dev, int width, int height) {
+    std::vector<DWORD> out(static_cast<size_t>(width) * height);
+    IDirect3DSurface9 *back = nullptr, *copy = nullptr;
+    dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back);
+    dev->CreateOffscreenPlainSurface(width, height, D3DFMT_X8R8G8B8, D3DPOOL_SYSTEMMEM, &copy, nullptr);
+    D3DLOCKED_RECT lock;
+    if (SUCCEEDED(dev->GetRenderTargetData(back, copy)) && SUCCEEDED(copy->LockRect(&lock, nullptr, D3DLOCK_READONLY))) {
+        for (int y = 0; y < height; ++y) memcpy(&out[static_cast<size_t>(y) * width], static_cast<BYTE*>(lock.pBits) + y * lock.Pitch, width * 4);
+        copy->UnlockRect();
+    }
+    copy->Release(), back->Release();
+    for (DWORD& c : out) c &= 0xFFFFFF;
+    return out;
+}
+static void Save(const wchar_t* path, const std::vector<DWORD>& p, int width, int height) {
+    BITMAPFILEHEADER file = {0x4D42, static_cast<DWORD>(54 + p.size() * 4), 0, 0, 54};
+    BITMAPINFOHEADER info = {40, width, -height, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, path, L"wb") || !f) return;
+    fwrite(&file, 14, 1, f), fwrite(&info, 40, 1, f), fwrite(p.data(), 4, p.size(), f);
+    fclose(f);
+}
+
 int wmain(int argc, wchar_t** argv) {
     HMODULE image = argc < 2 ? nullptr : LoadLibraryExW(argv[1], nullptr, DONT_RESOLVE_DLL_REFERENCES);
     if (!image) { printf("usage: lockon_test <SUDEKI.exe> [alone | last]\n"); return 2; }
@@ -224,6 +305,7 @@ int wmain(int argc, wchar_t** argv) {
     api.add_frame_callback = &OtherFrame, api.draw_text = &TestDraw;
     g_api = &api;
     g_other_api = api;
+    g_other_api.add_frame_callback = [](SudekiFixFrameCallback, void*) {};
     g_other_api.add_option = &OtherOption;
     const bool alone = argc > 2 && !wcscmp(argv[2], L"alone"), last = argc > 2 && !wcscmp(argv[2], L"last");
     for (unsigned table : kCameras) Put(table + 12, &Camera);
@@ -238,7 +320,7 @@ int wmain(int argc, wchar_t** argv) {
 
     if (!alone) CHECK(LoadOther(L"combo_assist.dll"));
     if (last) CHECK(LoadOther(L"skill_aim.dll") && LoadOther(L"walk_speed.dll"));
-    CHECK(SudekiFixModInit(&api) && g_options == 2 && Logged("lock on 1.1: ready"));
+    CHECK(SudekiFixModInit(&api) && g_options == 4 && Logged("lock on 1.2: ready"));
     if (!alone && !last) CHECK(LoadOther(L"skill_aim.dll") && LoadOther(L"walk_speed.dll"));
     if (!alone) CHECK(Logged("skill aim 1.") && Logged(": ready, right stick") && !Logged("unexpected") && !Logged("OFF"));
 
@@ -583,6 +665,351 @@ int wmain(int argc, wchar_t** argv) {
     time_left = -1, hero.skill[0x6c] = 0, run(0.5f);
     CHECK(target() == a.entity);                                     // the stick still pushed is not a flick
     CHECK(off(a, hero.Facing()) < 1);
+
+    // ------------------------------------------------------ first person
+    HMODULE d3dx = LoadLibraryW(L"d3dx9_30.dll");
+    if (!d3dx) {
+        printf("SKIP first person and marker: no d3dx9_30.dll\n");
+    } else {
+        CHECK(UseD3dx(d3dx));
+        Jump(0x5a0a10, &NoDirection);
+        Jump(0x5a6170, &NoView);
+        static BYTE manager[0x100], manager_camera[0x100], first_camera[0x200], first_node[0x200], first_data[0x200], clips[0x200], clip_info[0x10], record[0x20], set[0x48];
+        static float values[207];
+        static void* object_table[0x20];
+        static BYTE object[0x20];
+        void* first_self[4] = {Va(kFirstCamera)};
+        *static_cast<void**>(Va(0x809d7c)) = manager;
+        At<void*>(manager, 0x20) = manager_camera;
+        At<void*>(hero.entity, 0x130) = clips, At<void*>(clips, 0xf8) = clip_info;
+        object_table[4] = &SomePlace, object_table[12] = &NoHandle;
+        At<void*>(object, 0) = object_table, At<int>(object, 4) = 1000000;
+        At<void*>(first_camera, 0xb8) = object, At<void*>(first_camera, 0x34) = first_node, At<void*>(first_camera, 0x38) = record;
+        At<void*>(record, 8) = set, At<int>(record, 0x10) = 400000;
+        for (int i = 0; i < 207; ++i) At<DWORD>(set, 8 + i / 32 * 4) |= 1u << (i % 32), values[i] = 1;
+        values[0x94] = 2;
+        At<float*>(set, 0x44) = values;
+        for (Being* e : {&hero, &a, &b, &c}) At<float>(e->body, kTall) = 1.8f, At<float>(e->body, kMiddle) = 0.9f, At<float>(e->body, kEyes) = 1.7f;
+        hero.name.text = "PC_AILISH";
+        BYTE& automatic = *static_cast<BYTE*>(Va(0x7c2f2e));
+        automatic = 1;
+        float& pitch = At<float>(first_data, kPitch);
+        auto place = [&](Being& e, float degrees, float far_away, float up) {  // to the right of the start's facing, -z
+            e.Place(hero.X() + std::sin(degrees * kDegree) * far_away, hero.Z() - std::cos(degrees * kDegree) * far_away);
+            At<float>(e.node, kPosition + 4) = up;
+        };
+        auto yaw_off = [&](Being& e) { return Angle(hero.Facing()[0], hero.Facing()[2], e.X() - hero.X(), e.Z() - hero.Z()) / kDegree; };
+        auto pitch_off = [&](Being& e) {
+            const float up = At<float>(e.node, kPosition + 4) + 0.9f - 1.7f * 0.93f;
+            return (std::atan2(up, distance(e)) - pitch) / kDegree;
+        };
+        auto look = [&](float x, float y) {
+            g_pad.sThumbRX = static_cast<SHORT>(x * 32767), g_pad.sThumbRY = static_cast<SHORT>(y * 32767);
+            At<float>(pad, kLookX) = x, At<float>(pad, kLookX + 4) = y;
+            At<float>(first_camera, kInputYaw) = x, At<float>(first_camera, kInputPitch) = y;
+        };
+        auto first_frame = [&] {
+            At<float>(state, 0xc) = dt;
+            const float x = At<float>(pad, kLookX), y = At<float>(pad, kLookX + 4);
+            reinterpret_cast<void(__thiscall*)(void*, void*)>((*reinterpret_cast<void***>(pad))[1])(pad, state);
+            At<float>(pad, kLookX) = x, At<float>(pad, kLookX + 4) = y;
+            UpdateTargeter(hero.targeter);
+            reinterpret_cast<void(__thiscall*)(void*, void*)>(static_cast<void**>(Va(0x6d48d4))[15])(hero.turning, state);
+            At<int>(first_data, 4) = 2;
+            At<float>(first_data, kPitchLow) = -45 * kDegree, At<float>(first_data, kPitchHigh) = 45 * kDegree;
+            const float before[] = {At<float>(first_camera, kInputYaw), At<float>(first_camera, kInputPitch)};
+            reinterpret_cast<CameraFn>(At<void**>(first_self, 0)[3])(first_self, first_camera, first_data, dt);
+            CHECK(automatic == 1 && before[0] == At<float>(first_camera, kInputYaw) && before[1] == At<float>(first_camera, kInputPitch));
+        };
+        auto first_run = [&](float seconds) { for (int i = 0, n = static_cast<int>(seconds / dt + 0.5f); i < n; ++i) first_frame(); };
+        auto hold = [&](bool on, int action = 0x3c) { g_queue.push_back({action, 0, on, on ? 1.0f : 0.0f, 0, 0, 0}); };
+        auto first_reset = [&] {
+            g_pad = {}, g_queue.clear();
+            left(0, 0), look(0, 0), hold(false), hold(false, 0x3d);
+            for (Being* e : {&a, &b, &c}) At<DWORD>(e->arbiter, kStates) = 0;
+            combat(false), time_left = -1, hero.skill[0x6c] = 0, view[0xa0] = 0;
+            states = 2 | kStrafing;
+            first_frame();
+            CHECK(!g_lock.entity && !target() && !g_hunting);
+            hero.Place(0, 0), hero.Face(0, -1);
+            At<float>(hero.turning, 0x3c) = At<float>(hero.turning, 0x44) = 0, hero.turning[kSkip] = 0;
+            pitch = 0;
+            place(a, 0, 10, 0), place(b, 80, 10, 0), place(c, -80, 10, 0);
+            combat(true);
+        };
+
+        // The game's own turning: the stick to the right turns to the right.
+        first_reset();
+        place(a, 180, 30, 0), place(b, 180, 30, 0), place(c, 180, 30, 0);
+        look(1, 0), first_run(0.2f);
+        CHECK(hero.Facing()[0] > 0.1f && !g_lock.entity);
+        const float plain = hero.Facing()[0];
+        look(0, 0), first_frame();
+        const float still = hero.Facing()[0];
+        first_run(0.2f);
+        CHECK(std::fabs(hero.Facing()[0] - still) < 1e-4f);
+
+        // Held: the view comes to the enemy, up and down too, softly and as fast at any frame rate.
+        for (int button_action : {0x3c, 0x3d}) {
+            for (int how_fast : {1, 2, 3}) {
+                g_first = how_fast;
+                float quarter = 0;
+                for (int fps : {30, 60, 144, 240}) {
+                    dt = 1.0f / fps;
+                    first_reset();
+                    place(a, 25, 12, 3);
+                    g_log.clear();
+                    hold(true, button_action);
+                    first_frame();
+                    CHECK(target() == a.entity && Logged("PC_AILISH aims at A"));
+                    const float after = std::fabs(yaw_off(a));
+                    CHECK(after > 10 && after < 25);          // no jump
+                    first_run(0.1f - dt);
+                    const float now = std::fabs(yaw_off(a));
+                    if (fps == 30) quarter = now;
+                    CHECK(std::fabs(now - quarter) < 1.5f);
+                    first_run(2);
+                    CHECK(std::fabs(yaw_off(a)) < 0.3f && std::fabs(pitch_off(a)) < 0.3f && pitch > 0.1f);
+                    CHECK(target() == a.entity);
+                    // Released: free again, and nothing moves on.
+                    hold(false, button_action), first_frame();
+                    CHECK(!g_lock.entity && !target() && Logged("released, button"));
+                    const float facing = hero.Facing()[0];
+                    automatic = 1;
+                    place(a, -20, 12, 0), At<DWORD>(a.arbiter, kStates) = 0x8000, first_run(0.5f);
+                    CHECK(std::fabs(hero.Facing()[0] - facing) < 1e-3f);
+                }
+            }
+        }
+        g_first = 2;
+        // The enemy runs across, 6 m a second 8 m away: it stays in the crosshair.
+        for (int fps : {30, 60, 240}) {
+            dt = 1.0f / fps;
+            first_reset();
+            place(a, 0, 8, 0);
+            hold(true), first_run(0.5f);
+            float worst = 0;
+            for (int i = 0; i < fps * 2; ++i) {
+                a.Place(a.X() + 6 * dt * (i < fps ? 1 : -1), a.Z());
+                first_frame();
+                worst = std::max(worst, std::fabs(yaw_off(a)));
+            }
+            CHECK(target() == a.entity && worst < 3.0f);
+        }
+        dt = 1.0f / 60;
+        // The character circles by itself with the left stick: still on it.
+        first_reset();
+        hold(true), first_run(0.5f);
+        for (int i = 0; i < 120; ++i) hero.Place(hero.X() + 5 * dt, hero.Z()), first_frame();
+        CHECK(std::fabs(yaw_off(a)) < 3);
+
+        // Fine adjustment: stays where the player puts it, within limits; not a flick.
+        first_reset();
+        hold(true), first_run(0.5f);
+        for (float x = 0; x < 0.5f; x += 0.05f) look(x, 0), first_frame();
+        first_run(0.1f), look(0, 0), first_run(1);
+        const float adjusted = std::fabs(yaw_off(a));
+        CHECK(target() == a.entity && adjusted > 1 && adjusted < 9.1f);
+        look(0, 0.6f), first_run(0.2f), look(0, 0), first_run(1);
+        CHECK(target() == a.entity && std::fabs(pitch_off(a)) > 0.5f && std::fabs(pitch_off(a)) < 9.1f && std::fabs(std::fabs(yaw_off(a)) - adjusted) < 0.2f);
+        for (float x = 0; x < 1; x += 0.05f) look(x, 0), first_frame();
+        first_run(3);
+        CHECK(target() == a.entity && std::fabs(yaw_off(a)) < 9.5f);  // pushed all the time: held back
+        look(0, 0), first_run(1);
+        CHECK(std::fabs(yaw_off(a)) < 9.1f);
+
+        // A strong push at once: the next one on that side.
+        first_reset();
+        place(b, 30, 10, 0), place(c, -30, 10, 0);
+        hold(true), first_run(0.5f);
+        CHECK(target() == a.entity);
+        look(1, 0), first_run(0.1f);
+        CHECK(target() == b.entity);
+        look(0, 0), first_run(1);
+        CHECK(target() == b.entity && std::fabs(yaw_off(b)) < 0.3f);
+        look(-1, 0), first_run(0.05f), look(0, 0), first_run(0.5f);
+        CHECK(target() == a.entity);
+        look(-1, 0), first_run(0.05f), look(0, 0), first_run(0.5f);
+        CHECK(target() == c.entity);
+
+        // Held with nobody near the crosshair: nothing, until it comes near one.
+        first_reset();
+        place(a, 60, 10, 0), At<DWORD>(b.arbiter, kStates) = 0x8000;
+        hold(true), first_run(0.3f);
+        CHECK(!g_lock.entity);
+        look(1, 0);
+        for (int i = 0; i < 300 && !g_lock.entity; ++i) first_frame(), Sleep(1);
+        CHECK(target() == a.entity);
+        // It dies: the next one near, otherwise free while still held.
+        look(0, 0), first_run(1);
+        place(b, 80, 10, 0), At<DWORD>(b.arbiter, kStates) = 0;
+        At<DWORD>(a.arbiter, kStates) = 0x8000, first_run(1);
+        CHECK(target() == b.entity && std::fabs(yaw_off(b)) < 1);
+        At<DWORD>(b.arbiter, kStates) = 0x8000, first_run(0.2f);
+        CHECK(!g_lock.entity && !target());
+
+        // Ranged: far away too, but not without end.
+        first_reset();
+        place(a, 5, 33, 0);
+        hold(true), first_run(0.5f);
+        CHECK(target() == a.entity);
+        place(a, 5, 39, 0), first_run(0.2f);
+        CHECK(target() == a.entity);
+        place(a, 5, 41, 0), first_run(0.05f);
+        CHECK(!g_lock.entity);
+
+        // Not locked: slower over an enemy, both ways; elsewhere and with a mouse as in the original.
+        auto turned = [&](float x, float y, bool stick) {
+            hero.Face(0, -1), pitch = std::atan2(0.9f - 1.7f * 0.93f, 10.0f);
+            g_aim.pitch = pitch;
+            look(x, y);
+            if (!stick) g_pad = {};
+            first_frame();
+            const float up = pitch - std::atan2(0.9f - 1.7f * 0.93f, 10.0f), side = hero.Facing()[0];
+            look(0, 0);
+            return x != 0 ? side : up;
+        };
+        automatic = 1;
+        first_reset();
+        const float over = turned(0.6f, 0, true), over_up = turned(0, 0.6f, true), mouse = turned(0.6f, 0, false);
+        place(a, 180, 10, 0);
+        const float away = turned(0.6f, 0, true), away_up = turned(0, 0.6f, true);
+        CHECK(over > 0 && std::fabs(over / away - 0.5f) < 0.02f && std::fabs(mouse / away - 1) < 0.001f);
+        CHECK(over_up != 0 && std::fabs(over_up / away_up - 0.5f) < 0.02f);
+        CHECK(plain > 0);
+
+        // Off, outside of combat, and while a skill waits
+        first_reset();
+        g_first = 0;
+        hold(true), first_run(0.3f);
+        CHECK(!g_lock.entity && std::fabs(turned(0.6f, 0, true) / away - 1) < 0.001f);
+        g_first = 2;
+        first_reset();
+        combat(false);
+        hold(true), first_run(0.3f);
+        CHECK(!g_lock.entity);
+        first_reset();
+        hold(true), first_run(0.5f);
+        time_left = 2, hero.skill[0x6c] = 1, pad[0x1d0] &= ~2;
+        place(a, 20, 10, 0), first_run(0.3f);
+        CHECK(target() == a.entity && std::fabs(yaw_off(a)) > 19);
+        time_left = -1, hero.skill[0x6c] = 0, pad[0x1d0] |= 2, first_run(2);
+        CHECK(std::fabs(yaw_off(a)) < 0.5f);
+        // Out of first person
+        states = 2, first_frame();
+        CHECK(!g_lock.entity && !target());
+
+        // ---------------------------------------------------------- marker
+        static BYTE scene[0x100], world_view[0x100], camera[0x300];
+        *static_cast<void**>(Va(0x808d58)) = scene;
+        At<void*>(scene, 0x40) = world_view;
+        DWORD writable;
+        VirtualProtect(Va(0x74e000), 0x1000, PAGE_READWRITE, &writable);
+        VirtualProtect(Va(0x804000), 0x1000, PAGE_READWRITE, &writable);
+        const int width = 1280, height = 720;
+        *static_cast<int*>(Va(0x74ec9c)) = width, *static_cast<int*>(Va(0x74eca0)) = height;
+        // The whole screen is drawn to.
+        for (unsigned at : {0x8041f8, 0x8041fc, 0x804828, 0x80482c}) *static_cast<float*>(Va(at)) = 0;
+        *static_cast<float*>(Va(0x804200)) = *static_cast<float*>(Va(0x804830)) = static_cast<float>(width);
+        *static_cast<float*>(Va(0x804204)) = *static_cast<float*>(Va(0x804834)) = static_cast<float>(height);
+        first_reset();
+        states = 2, hero.name.text = "PC_Tal";
+        At<float>(camera, 0xd0) = 60 * kDegree, At<float>(camera, 0xd4) = 0.1f, At<float>(camera, 0xd8) = 1000;
+        const float eye[3] = {1.5f, 2.6f, 5}, aim_at[3] = {0, 0.9f, -6}, up[3] = {0, 1, 0};
+        float look_at[16], inverse[16];
+        reinterpret_cast<float*(WINAPI*)(float*, const float*, const float*, const float*)>(GetProcAddress(d3dx, "D3DXMatrixLookAtLH"))(look_at, eye, aim_at, up);
+        reinterpret_cast<float*(WINAPI*)(float*, float*, const float*)>(GetProcAddress(d3dx, "D3DXMatrixInverse"))(inverse, nullptr, look_at);
+        std::copy(inverse, inverse + 16, &At<float>(camera, 0x90));
+        Matrices(camera);
+        View seen;
+        CHECK(!WorldView(&seen));
+        At<void*>(world_view, 0x7c) = camera;
+        CHECK(WorldView(&seen));
+        for (int i = 0; i < 12; ++i) CHECK(std::fabs(seen.view[i] - look_at[i]) < 1e-5f);
+        // The same place on the screen as with Direct3D's own function.
+        const auto project = reinterpret_cast<float*(WINAPI*)(float*, const float*, const D3DVIEWPORT9*, const float*, const float*, const float*)>(GetProcAddress(d3dx, "D3DXVec3Project"));
+        const float same[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        const D3DVIEWPORT9 port = {0, 0, static_cast<DWORD>(width), static_cast<DWORD>(height), 0, 1};
+        for (float x : {-3.0f, 0.0f, 4.0f}) for (float y : {0.0f, 2.0f}) for (float z : {0.0f, -9.0f}) {
+            const float p[3] = {x, y, z};
+            float want[3], sx, sy;
+            project(want, p, &port, seen.projection, seen.view, same);
+            CHECK(Project(seen, p, &sx, &sy) > 0 && std::fabs(sx * width - want[0]) < 0.05f && std::fabs(sy * height - want[1]) < 0.05f);
+        }
+        const float behind[3] = {0, 1, 20};
+        float bx, by;
+        CHECK(Project(seen, behind, &bx, &by) == 0);
+
+        a.Place(0, -5), b.Place(3.5f, -7), c.Place(-50, -40);
+        CHECK(g_frame == &OnFrame);
+        IDirect3DDevice9* dev = Device(width, height);
+        if (!dev) {
+            printf("SKIP drawing the marker: no Direct3D device\n");
+        } else {
+            auto draw = [&](ULONGLONG shown_for) {
+                dev->Clear(0, nullptr, D3DCLEAR_TARGET, 0x4A5A48, 1, 0);
+                g_lock.seen = GetTickCount64();
+                g_shown = {Locked(hero.entity), GetTickCount64() - shown_for, true};
+                g_frame(dev, nullptr);
+                return Pixels(dev, width, height);
+            };
+            auto painted = [&](const std::vector<DWORD>& p, float* cx, float* cy) {
+                double x = 0, y = 0;
+                int n = 0;
+                for (int i = 0; i < width * height; ++i) if (p[i] != 0x4A5A48) x += i % width, y += i / width, ++n;
+                *cx = n ? static_cast<float>(x / n) : 0, *cy = n ? static_cast<float>(y / n) : 0;
+                return n;
+            };
+            float x, y, want_x, want_y;
+            CHECK(painted(draw(1000), &x, &y) == 0);         // not locked
+            button(0x3c);
+            CHECK(target() == a.entity);
+            D3DRENDERSTATETYPE watched[] = {D3DRS_ZENABLE, D3DRS_ALPHABLENDENABLE, D3DRS_CULLMODE, D3DRS_FOGENABLE};
+            DWORD was[4], is;
+            for (int i = 0; i < 4; ++i) dev->GetRenderState(watched[i], &was[i]);
+            for (Being* e : {&a, &b}) {
+                if (e == &b) right(1), run(0.1f), right(0), run(0.1f);
+                CHECK(target() == e->entity);
+                const float middle[3] = {e->X(), 0.9f, e->Z()};
+                Project(seen, middle, &want_x, &want_y);
+                for (ULONGLONG time : {60, 300, 1700}) {
+                    const std::vector<DWORD> p = draw(time);
+                    const int n = painted(p, &x, &y);
+                    CHECK(n > 300 && n < 9000 && std::fabs(x - want_x * width) < 1.5f && std::fabs(y - want_y * height) < 1.5f);
+                    CHECK(p[static_cast<int>(want_y * height) * width + static_cast<int>(want_x * width)] == 0x4A5A48);  // the enemy itself stays visible
+                }
+            }
+            for (int i = 0; i < 4; ++i) {
+                dev->GetRenderState(watched[i], &is);
+                CHECK(is == was[i]);
+            }
+            for (int i = 0; i + 1 < argc; ++i) {
+                if (wcscmp(argv[i], L"picture")) continue;
+                std::vector<DWORD> sheet(static_cast<size_t>(width) * height, 0x4A5A48);
+                const ULONGLONG times[] = {20, 90, 160, 400, 1200, 2400};
+                for (int k = 0; k < 6; ++k) {
+                    const std::vector<DWORD> p = draw(times[k]);
+                    const int left_edge = std::clamp(static_cast<int>(want_x * width) - 100, 0, width - 200), top = std::clamp(static_cast<int>(want_y * height) - 100, 0, height - 200);
+                    for (int row = 0; row < 200; ++row) std::copy_n(&p[(top + row) * width + left_edge], 200, &sheet[(20 + row) * width + 20 + k * 205]);
+                }
+                Save(argv[i + 1], sheet, width, height);
+            }
+            // Gone in menus and scenes, when turned off, and with the lock.
+            g_lock.seen = GetTickCount64() - 400;
+            dev->Clear(0, nullptr, D3DCLEAR_TARGET, 0x4A5A48, 1, 0);
+            g_frame(dev, nullptr);
+            CHECK(painted(Pixels(dev, width, height), &x, &y) == 0);
+            g_marker = 0;
+            CHECK(painted(draw(1000), &x, &y) == 0);
+            g_marker = 1;
+            CHECK(painted(draw(1000), &x, &y) > 0);
+            button(0x3c);
+            CHECK(!g_lock.entity && painted(draw(1000), &x, &y) == 0);
+            At<void*>(world_view, 0x7c) = nullptr;
+            button(0x3c);
+            CHECK(target() && painted(draw(1000), &x, &y) == 0);
+        }
+    }
 
     if (g_failed) { printf("%d of %d checks failed\n", g_failed, g_checks); return 1; }
     printf("PASS lock on, %s (%d checks)\n", alone ? "alone" : last ? "behind the other mods" : "next to the other mods", g_checks);

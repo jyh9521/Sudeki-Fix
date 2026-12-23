@@ -1,13 +1,16 @@
 // 锁定敌人 / Lock On
 //
 // 战斗中按第一人称键（手柄 LT）锁定一个敌人：角色一直面向它，左摇杆绕着它走，
-// 镜头跟到角色身后，右摇杆左右拨换目标。只用于近战角色 Tal 和 Buki。
+// 镜头跟到角色身后，右摇杆左右拨换目标。第一人称的 Ailish 和 Elco 是按住锁定，
+// 视角平滑地跟着敌人，右摇杆仍可微调。锁定的敌人身上画出准星（marker.hpp）。
 // 原版自带锁定目标的代码和标记，只是战斗中没有按键能用到（见 docs/LOCKON.md）。
 // In combat the first person button (LT on a controller) locks on to an enemy:
 // the character keeps facing it, the left stick circles it, the camera stays
-// behind the character and the right stick picks another target. Only for the
-// melee characters, Tal and Buki. The game has code and a marker for a locked
-// target, but no button reaches them in combat (see docs/LOCKON.md).
+// behind the character and the right stick picks another target. In first
+// person (Ailish, Elco) the button is held: the view follows the enemy softly
+// and the right stick still adjusts the aim. A marker is drawn on the enemy
+// (marker.hpp). The game has code and a marker for a locked target, but no
+// button reaches them in combat (see docs/LOCKON.md).
 #define NOMINMAX
 #include <windows.h>
 #include <Xinput.h>
@@ -17,12 +20,14 @@
 #include <cstdio>
 #include <initializer_list>
 
+#include "marker.hpp"
 #include "sudekifix_api.h"
 
 namespace {
 
 const SudekiFixApi* g_api;
 int g_enabled = 1, g_follow = 2;  // g_follow: 0 = 镜头不跟 / the camera does not follow, 1..3 = 慢、中、快 / slow to fast
+int g_marker = 1, g_first = 2;    // g_first: 第一人称，同上，0 = 不锁定 / in first person, likewise, 0 = no lock
 
 template <typename T>
 T& At(void* p, size_t ofs) { return *reinterpret_cast<T*>(static_cast<BYTE*>(p) + ofs); }
@@ -30,15 +35,18 @@ void* Va(unsigned va) { return g_api->game_address(va - 0x400000); }
 void* Object(unsigned va) { return *static_cast<void**>(Va(va)); }
 
 // CGamePadControlComponent
-enum { kMode = 0x80, kBlock = 0xa4, kLook = 0xe4, kLookToggle = 0x10c, kStickX = 0x1a0, kStickY = 0x1a4, kKeyTurn = 0x1bc,
+enum { kMode = 0x80, kBlock = 0xa4, kLook = 0xe4, kLookToggle = 0x10c, kStickX = 0x1a0, kStickY = 0x1a4, kLookX = 0x1b0, kKeyTurn = 0x1bc,
        kControls = 0x1d0, kTimeLeft = 0x1d8, kWalkWay = 0x230, kPadEntity = 0x248 };
 constexpr unsigned kLookAllowed = 4;  // kControls：战斗中游戏清掉它 / the game clears it in combat
 // 角色 / character
-enum { kOwner = 0x10, kName = 0x38, kNode = 0x44, kMovement = 0x80, kTurning = 0x8c, kArbiter = 0x90, kTargeter = 0xac };
+enum { kOwner = 0x10, kName = 0x38, kNode = 0x44, kBody = 0x4c, kMovement = 0x80, kTurning = 0x8c, kArbiter = 0x90, kTargeter = 0xac };
 enum { kPosition = 0x18, kFacing = 0x50 };                        // 节点 / node
 enum { kStates = 0x50, kWeapon = 0x58, kLocks = 0x60 };           // CCharacterArbiter
 enum { kTarget = 0x54, kKinds = 0x7c, kFlags = 0x84 };  // CTargeter
 enum { kMembers = 0x90, kMemberSize = 0xc, kMemberCount = 4, kInCombat = 0xd4 };  // CGroupPlayers
+enum { kTall = 0x48, kWide = 0x60, kMiddle = 0x68, kEyes = 0x6c };  // 碰撞体：高、半径、中心和眼睛的高度 / collision: height, radius, height of the centre and the eyes
+enum { kWay = 0x3c, kSkip = 0x4b };                       // 转向：相对朝向的方向 / turning: a direction relative to where it faces
+enum { kPitch = 0x54, kPitchLow = 0x74, kPitchHigh = 0x78, kInputYaw = 0x64, kInputPitch = 0x6c };  // 第一人称镜头 / first-person camera
 // 镜头和它的数据 / the camera and its data
 enum { kCameraNode = 0x34, kYaw = 0x64, kNodeForward = 0xb0, kNodePlace = 0xc0 };
 enum { kDataTarget = 0x70, kNear = 0x48c, kFar = 0x490, kSpeedNear = 0x4a0, kSpeedFar = 0x4a4, kUserScale = 0x4b8 };
@@ -59,6 +67,11 @@ constexpr int kMost = 15;
 // 选目标和放开的距离。游戏给 Tal 和 Buki 的是 0，见 OnInReach
 // How far targets are picked and kept. The game has 0 for Tal and Buki, see OnInReach.
 constexpr float kReach = 20, kLetGo = 22;
+// 第一人称：远程武器；准心附近才锁定 / in first person: ranged weapons, and only what is near the crosshair
+constexpr float kReachFirst = 35, kLetGoFirst = 40;
+constexpr float kNearCrosshair = 35 * kDegree, kNextCrosshair = 60 * kDegree;
+constexpr float kAdjust = 9 * kDegree;            // 微调的范围 / how far the aim can be adjusted
+constexpr float kHardFlick = 0.85f;               // 第一人称换目标要用力拨 / in first person a flick has to be a strong one
 
 struct Ptr { void* object; void* previous; void* next; };  // 会自动清空的指针 / cleared when the object goes
 void* g_make_ptr;     // 0x412e90: ecx
@@ -84,8 +97,25 @@ struct Lock {
     float mouse;
     bool walking;       // 本帧用左摇杆移动 / moved with the left stick in this update
     float way[2];       // 朝目标、向右 / towards the target, to the right
+    // 第一人称 / first person
+    bool first;
+    void* aimed;        // 下面的角度属于谁 / whom the angles below belong to
+    bool known[2];
+    float was[2];       // 上一帧目标的方向：左右、上下 / where the target was in the last frame: yaw, pitch
+    float adjust[2];    // 玩家的微调 / what the player adds
+    bool flicked;       // 换目标的那一下不算微调 / the push that switched is no adjustment
+    float centred;      // 摇杆离开中间多久了 / how long ago the stick left the centre
 } g_lock;
 bool g_down;
+bool g_hunting;           // 第一人称：键还按着，继续找目标 / in first person: still held, still looking for a target
+ULONGLONG g_hunted;
+// 每帧由 OnWalk 更新，转身和镜头各用一次 / set by OnWalk in every frame; turning and camera use it once each
+struct Aim {
+    void* entity;       // null: 不在第一人称战斗中 / not in first-person combat
+    float yaw_seconds, pitch_seconds;
+    bool stick;         // 用右摇杆瞄准 / aiming with the right stick
+    float pitch, slow;
+} g_aim;
 int g_log_lines = 200;
 
 template <typename... T>
@@ -129,6 +159,14 @@ bool Fits(void* entity) {
     if ((At<DWORD>(arbiter, kStates) & (kStrafing | kDead)) || (At<BYTE>(arbiter, kWeapon) & 0xf0) == 0x20) return false;
     const char* name = Name(entity);
     return !_stricmp(name, "PC_Tal") || !_stricmp(name, "PC_Buki");
+}
+
+// 第一人称的角色，战斗中 / a character in first person, in combat
+bool FitsFirst(void* entity) {
+    if (!entity || !At<void*>(entity, kNode) || !At<void*>(entity, kTurning) || !At<void*>(entity, kTargeter)) return false;
+    void* arbiter = At<void*>(entity, kArbiter);
+    if (!arbiter || (At<BYTE>(arbiter, kWeapon) & 0xf0) == 0x20) return false;
+    return (At<DWORD>(arbiter, kStates) & (kStrafing | kDead)) == kStrafing;
 }
 
 bool Sticks(float* left, float* right) {
@@ -271,11 +309,22 @@ bool Take(void* entity, void* enemy) {
     return true;
 }
 
-// 近的、朝着 ahead 方向的优先 / near ones and those ahead come first
-void* Acquire(void* entity, float radius, const float* ahead) {
+// 近的、朝着 ahead 方向的优先；第一人称只看 cone 以内，离准心近的优先
+// Near ones and those ahead come first; in first person those near the crosshair, within the cone.
+void* Acquire(void* entity, float radius, const float* ahead, float cone = 0) {
     Enemy list[kMost];
-    const int n = Enemies(entity, radius, list);
+    int n = Enemies(entity, radius, list);
     for (int i = 0; i < n; ++i) list[i].score = list[i].distance * (1 + std::fabs(Angle(ahead[0], ahead[2], list[i].x, list[i].z)) / (90 * kDegree));
+    if (cone > 0) {
+        int kept = 0;
+        for (int i = 0; i < n; ++i) {
+            const float off = std::fabs(Angle(ahead[0], ahead[2], list[i].x, list[i].z));
+            if (off > cone) continue;
+            list[kept] = list[i];
+            list[kept++].score = off + list[i].distance * 0.3f * kDegree;
+        }
+        n = kept;
+    }
     std::sort(list, list + n, [](const Enemy& a, const Enemy& b) { return a.score < b.score; });
     for (int i = 0; i < n; ++i) {
         if (Take(entity, list[i].entity)) return list[i].entity;
@@ -300,13 +349,13 @@ void Switch(void* entity, bool right) {
     float x, z;
     Way(entity, current, &x, &z);
     Enemy list[kMost];
-    const int n = Enemies(entity, kReach, list);
+    const int n = Enemies(entity, g_lock.first ? kReachFirst : kReach, list);
     for (int i = 0; i < n; ++i) {
         list[i].score = Angle(x, z, list[i].x, list[i].z) * (right ? 1 : -1);
     }
     std::sort(list, list + n, [](const Enemy& a, const Enemy& b) { return a.score < b.score; });
     for (int i = 0; i < n; ++i) {
-        if (list[i].entity == current || list[i].score < 0) continue;
+        if (list[i].entity == current || list[i].score < 0 || (g_lock.first && list[i].score > kNextCrosshair)) continue;
         if (Take(entity, list[i].entity)) {
             LogSome("lock on: %s switched to %s, %.1f m", Name(entity), Name(list[i].entity), list[i].distance);
             return;
@@ -321,10 +370,11 @@ void Switch(void* entity, bool right) {
 
 // 目标死亡时换下一个，走远时放开 / the next one when the target dies, nothing when it is too far
 bool Keep(void* entity) {
+    const float let_go = g_lock.first ? kLetGoFirst : kLetGo;
     if (void* target = Locked(entity)) {
         void* arbiter = At<void*>(target, kArbiter);
         float x, z;
-        if (Way(entity, target, &x, &z) > kLetGo) return Release("target too far away"), false;
+        if (Way(entity, target, &x, &z) > let_go) return Release("target too far away"), false;
         if (arbiter && !(At<DWORD>(arbiter, kStates) & kDead)) {
             g_lock.target = target;
             return true;
@@ -332,22 +382,22 @@ bool Keep(void* entity) {
         Unlock(At<void*>(entity, kTargeter));
     }
     Enemy list[kMost];
-    const int n = Enemies(entity, kLetGo + 5, list);
+    const int n = Enemies(entity, let_go + 5, list);
     bool alive = false;
     float distance = 0;
     for (int i = 0; i < n; ++i) {
         if (list[i].entity == g_lock.target) alive = true, distance = list[i].distance;
     }
     if (alive) {
-        if (distance > kLetGo) return Release("target too far away"), false;
+        if (distance > let_go) return Release("target too far away"), false;
         // 被游戏放开（例如脚本）；不要和它争 / let go by the game, such as by a script; no fighting over it
         const ULONGLONG now = GetTickCount64();
         if (now - g_lock.relocked > 2000) g_lock.relocks = 0;
         g_lock.relocked = now;
-        if (++g_lock.relocks > 5 || !Take(entity, g_lock.target)) return Release("by the game"), false;
+        if (++g_lock.relocks > 5 || !Take(entity, g_lock.target)) return g_hunting = false, Release("by the game"), false;
         return true;
     }
-    void* next = Acquire(entity, kReach, &At<float>(At<void*>(entity, kNode), kFacing));
+    void* next = Acquire(entity, g_lock.first ? kReachFirst : kReach, &At<float>(At<void*>(entity, kNode), kFacing), g_lock.first ? kNextCrosshair : 0);
     if (!next) return Release("no enemy left"), false;
     LogSome("lock on: target gone, next is %s", Name(next));
     return true;
@@ -360,7 +410,7 @@ bool Keep(void* entity) {
 // Buki, so every lock would end in the next frame.
 int(__stdcall* g_in_reach)(void* targeter, void* entity, float range, float angle);
 int __stdcall OnInReach(void* targeter, void* entity, float range, float angle) {
-    if (g_lock.entity && At<void*>(targeter, kOwner) == g_lock.entity) range = kLetGo + 5, angle = -1;  // Keep 决定何时放开 / Keep decides when to let go
+    if (g_lock.entity && At<void*>(targeter, kOwner) == g_lock.entity) range = (g_lock.first ? kLetGoFirst : kLetGo) + 5, angle = -1;  // Keep 决定何时放开 / Keep decides when to let go
     return g_in_reach(targeter, entity, range, angle);
 }
 
@@ -375,13 +425,33 @@ void __stdcall OnWalk(void* pad, float seconds) {
     const bool pressed = down && !g_down && !(At<DWORD>(pad, kControls) & kLookAllowed);
     g_down = down;
     const bool choosing = At<float>(pad, kTimeLeft) > 0;  // 正在选技能方向 / a skill waits for its direction
-    const bool possible = g_enabled && Fits(entity) && InCombat();
+    const bool first = FitsFirst(entity);
+    const bool possible = g_enabled && (first ? g_first > 0 && !(At<DWORD>(pad, kControls) & kLookAllowed) : Fits(entity)) && InCombat();
+    if (pressed && first && possible) g_hunting = true, g_hunted = 0;
+    if (!down || !first || !possible) g_hunting = false;
+    g_aim.entity = first && possible ? entity : nullptr;
+    g_aim.yaw_seconds = g_aim.pitch_seconds = choosing ? 0 : std::clamp(seconds, 0.0f, 0.1f);
 
     if (g_lock.entity) {
         if (g_lock.entity != entity) Release("another character");
         else if (!possible) Release(g_enabled ? "combat over or not possible now" : "turned off");
-        else if (pressed && !choosing) Release("button");
+        else if (first != g_lock.first) Release("the view changed");
+        else if (first ? !down : pressed && !choosing) Release("button");
         else Keep(entity);
+    } else if (first) {
+        // 按住时一直找，准心移到敌人附近就锁定 / while held: locks on as soon as the crosshair comes near an enemy
+        const ULONGLONG now = GetTickCount64();
+        if (g_hunting && !choosing && now - g_hunted >= 60) {
+            g_hunted = now;
+            g_lock = {};
+            g_lock.first = true;
+            if (void* target = Acquire(entity, kReachFirst, &At<float>(At<void*>(entity, kNode), kFacing), kNearCrosshair)) {
+                g_lock.entity = entity;
+                float x, z;
+                const float distance = Way(entity, target, &x, &z);
+                LogSome("lock on: %s aims at %s, %.1f m", Name(entity), Name(target), distance);
+            }
+        }
     } else if (pressed && possible && !choosing) {
         float ahead[3];
         if (ToWorld(pad, 0, 1, ahead) <= 0) std::copy_n(&At<float>(At<void*>(entity, kNode), kFacing), 3, ahead);
@@ -395,6 +465,11 @@ void __stdcall OnWalk(void* pad, float seconds) {
             LogSome("lock on: %s, no enemy within reach", Name(entity));
         }
     }
+    float left[2], right[2];
+    if (first && possible) {
+        Sticks(left, right);
+        g_aim.stick = std::fabs(right[0]) > kDeadZone || std::fabs(right[1]) > kDeadZone;
+    }
     if (!g_lock.entity) return g_walk(pad, seconds);
     g_lock.seen = GetTickCount64();
 
@@ -404,7 +479,23 @@ void __stdcall OnWalk(void* pad, float seconds) {
         g_lock.mouse = 0;
         return g_walk(pad, seconds);
     }
-    float left[2], right[2];
+    if (first) {
+        // 从中间很快推到底才是换目标，慢慢推是微调 / from the centre to the edge at once is a flick, slowly is an adjustment
+        const float push = std::fabs(right[0]);
+        if (push < kCentre) g_lock.flick_ready = true, g_lock.flicked = false, g_lock.centred = 0;
+        else g_lock.centred += seconds;
+        if (g_lock.centred > 0.12f) g_lock.flick_ready = false;
+        if (push > kHardFlick && push > std::fabs(right[1]) && g_lock.flick_ready) {
+            g_lock.flick_ready = false;
+            g_lock.flicked = true;
+            Switch(entity, right[0] > 0);
+        } else if (std::fabs(g_lock.mouse) > kMouseFlick) {
+            Switch(entity, g_lock.mouse > 0);
+            g_lock.mouse = 0;
+        }
+        g_lock.mouse *= std::exp(-4 * std::clamp(seconds, 0.0f, 0.1f));
+        return g_walk(pad, seconds);
+    }
     Sticks(left, right);
     if (g_follow) {
         const float push = std::fabs(right[0]);
@@ -532,7 +623,7 @@ void __fastcall OnCamera(void* self, void*, void* camera, void* data, float seco
     const CameraFn update = g_camera[CameraKind(self)];
     void* pad = Object(0x808da4);
     void* node = camera ? At<void*>(camera, kCameraNode) : nullptr;
-    if (!g_follow || !g_lock.entity || !node || !data || !(seconds > 0) || GetTickCount64() - g_lock.seen > 250 || !pad ||
+    if (!g_follow || !g_lock.entity || g_lock.first || !node || !data || !(seconds > 0) || GetTickCount64() - g_lock.seen > 250 || !pad ||
         At<void*>(pad, kPadEntity) != g_lock.entity || At<float>(pad, kTimeLeft) > 0) return update(self, camera, data, seconds);
     void* target = Locked(g_lock.entity);
     const float speed = CameraSpeed(node, data);
@@ -557,6 +648,219 @@ void __fastcall OnCamera(void* self, void*, void* camera, void* data, float seco
     update(self, camera, data, seconds);
     g_fed = nullptr;
     input = kept;  // 游戏只报告变化 / only changes are reported
+}
+
+// ------------------------------------------------------ 第一人称 / first person
+
+// 敌人中心相对角色眼睛的方向，上下与游戏自己的自动瞄准相同（0x5a04c8）
+// The direction to the enemy's centre; up and down like the game's own vertical auto-aim (0x5a04c8).
+float Middle(void* entity) {
+    void* body = At<void*>(entity, kBody);
+    const float middle = body ? At<float>(body, kMiddle) : 1.0f;
+    return middle > 0 && middle < 20 ? middle : 1.0f;
+}
+void Direction(void* entity, void* target, float* yaw, float* pitch) {
+    const float* p = &At<float>(At<void*>(entity, kNode), kPosition);
+    const float* q = &At<float>(At<void*>(target, kNode), kPosition);
+    float x, z;
+    const float distance = std::max(Way(entity, target, &x, &z), 0.3f);
+    void* body = At<void*>(entity, kBody);
+    const float eyes = body ? At<float>(body, kEyes) * 0.93f : 1.5f;
+    *yaw = std::atan2(x, z);
+    *pitch = std::atan2(q[1] - p[1] + Middle(target) - eyes, distance);
+}
+
+// 玩家自己的转动记为微调，其余平滑地跟到敌人身上；返回这一帧转多少
+// What the player turns becomes an adjustment, the rest follows the enemy softly. Returns the turn of this frame.
+float Follow(int axis, float now, float goal, float player, float seconds) {
+    static const float kQuick[] = {0, 3.5f, 7.0f, 13.0f};
+    static const float kAlong[] = {0, 0.6f, 0.85f, 1.0f};
+    float& adjust = g_lock.adjust[axis];
+    const float before = adjust;
+    adjust = std::clamp(adjust + player, -kAdjust, kAdjust);
+    player = adjust - before;  // 到了边上就推不动 / no further than the limit
+    // 敌人移动时跟着转，不然总是落在后面 / turns along with a moving enemy, or the view would always lag
+    const float moved = g_lock.known[axis] ? std::remainder(goal - g_lock.was[axis], 2 * kPi) : 0;
+    g_lock.known[axis] = true, g_lock.was[axis] = goal;
+    const float most = kMostTurn * seconds;
+    float along = std::fabs(moved) < most ? moved * kAlong[g_first] : 0;
+    const float rest = std::remainder(goal + adjust - now - player - along, 2 * kPi);
+    along += rest * (1 - std::exp(-kQuick[g_first] * seconds));
+    return player + std::clamp(along, -most, most);
+}
+
+bool Aiming(void* entity) {
+    if (!g_lock.entity || !g_lock.first || g_lock.entity != entity) return false;
+    void* target = Locked(entity);
+    if (!target) return false;
+    if (g_lock.aimed != target) {
+        g_lock.aimed = target;
+        g_lock.known[0] = g_lock.known[1] = false;
+        g_lock.adjust[0] = g_lock.adjust[1] = 0;
+    }
+    return true;
+}
+
+// 没锁定时，准心经过敌人会慢下来 / not locked: the crosshair slows down over an enemy
+float Slowdown(void* entity, float yaw) {
+    Enemy list[kMost];
+    const int n = Enemies(entity, kReachFirst, list);
+    float slow = 1;
+    for (int i = 0; i < n; ++i) {
+        float at, up;
+        Direction(entity, list[i].entity, &at, &up);
+        void* body = At<void*>(list[i].entity, kBody);
+        const float wide = std::clamp(body ? At<float>(body, kWide) : 0.5f, 0.4f, 3.0f);
+        const float size = std::atan2(wide, std::max(list[i].distance, 1.0f));
+        const float x = std::remainder(at - yaw, 2 * kPi), y = up - g_aim.pitch;
+        const float off = (std::sqrt(x * x + y * y) - size) / (size + 2 * kDegree);
+        slow = std::min(slow, 0.5f + 0.5f * std::clamp(off, 0.0f, 1.0f));
+    }
+    return slow;
+}
+
+// 代替 0x4b7217 处对 0x4b7890 的调用：把角色转过 kWay 的角度。SudekiFix 的速度设置在这之前已经算过
+// In place of the call of 0x4b7890 at 0x4b7217, which turns the character by the
+// angle in kWay. The speed settings of SudekiFix have been applied before.
+void(__stdcall* g_turn)(void* turning);
+void __stdcall OnTurn(void* turning) {
+    void* entity = At<void*>(turning, kOwner);
+    const float seconds = g_aim.yaw_seconds;
+    if (!g_aim.entity || entity != g_aim.entity || At<BYTE>(turning, kSkip) || !(seconds > 0)) return g_turn(turning);
+    g_aim.yaw_seconds = 0;
+    float* way = &At<float>(turning, kWay);
+    float player = std::fabs(way[0]) + std::fabs(way[2]) > 0.01f ? std::atan2(way[0], way[2]) : 0;
+    const float* facing = &At<float>(At<void*>(entity, kNode), kFacing);
+    const float now = std::atan2(facing[0], facing[2]);
+    g_aim.slow = 1;
+    if (Aiming(entity)) {
+        float yaw, pitch;
+        Direction(entity, Locked(entity), &yaw, &pitch);
+        if (g_lock.flicked) player = 0;
+        if (!g_aim.stick) g_lock.mouse -= player;  // 向右是负的 / to the right is negative
+        player = Follow(0, now, yaw, player, seconds);
+    } else {
+        if (g_aim.stick) g_aim.slow = Slowdown(entity, now);
+        if (g_aim.slow == 1) return g_turn(turning);
+        player *= g_aim.slow;
+    }
+    way[0] = std::sin(player), way[1] = 0, way[2] = std::cos(player);
+    g_turn(turning);
+}
+
+constexpr unsigned kFirstCamera = 0x6db5dc;  // 战斗中的第一人称镜头 / the first-person camera in combat
+CameraFn g_first_camera;
+void __fastcall OnFirstCamera(void* self, void*, void* camera, void* data, float seconds) {
+    const float step = std::min(g_aim.pitch_seconds, std::clamp(seconds, 0.0f, 0.1f));
+    if (!camera || !data || !g_aim.entity || !(step > 0) || !InParty(g_aim.entity)) return g_first_camera(self, camera, data, seconds);
+    g_aim.pitch_seconds = 0;
+    float& pitch = At<float>(data, kPitch);
+    if (Aiming(g_aim.entity)) {
+        float yaw, goal;
+        Direction(g_aim.entity, Locked(g_aim.entity), &yaw, &goal);
+        const float low = At<float>(data, kPitchLow), high = At<float>(data, kPitchHigh);
+        if (low < high) goal = std::clamp(goal, low, high);
+        const float before = pitch += Follow(1, pitch, goal, 0, step);
+        BYTE& automatic = *static_cast<BYTE*>(Va(0x7c2f2e));  // 游戏自己的上下自动瞄准 / the game's own vertical auto-aim
+        const BYTE kept = automatic;
+        automatic = 0;
+        float& input = At<float>(camera, kInputPitch);
+        const float pushed = input;
+        if (g_lock.flicked) input = 0;
+        g_first_camera(self, camera, data, seconds);
+        input = pushed;  // 游戏只报告变化 / only changes are reported
+        automatic = kept;
+        g_lock.adjust[1] = std::clamp(g_lock.adjust[1] + pitch - before, -kAdjust, kAdjust);
+    } else if (g_aim.stick && g_aim.slow < 1) {
+        // 游戏把输入平方，两个方向又互相比较 / the game squares the input and compares the two directions
+        float& x = At<float>(camera, kInputYaw);
+        float& y = At<float>(camera, kInputPitch);
+        const float kept[] = {x, y}, scale = std::sqrt(g_aim.slow);
+        x *= scale, y *= scale;
+        g_first_camera(self, camera, data, seconds);
+        x = kept[0], y = kept[1];
+    } else {
+        g_first_camera(self, camera, data, seconds);
+    }
+    g_aim.pitch = pitch;
+}
+
+// ------------------------------------------------------------ 准星 / marker
+
+// 世界坐标到屏幕，用画世界的那个镜头上次绘制时的矩阵
+// From the world to the screen, with the matrices the world was last drawn with.
+struct View { const float *view, *projection; };
+bool WorldView(View* v) {
+    void* scene = Object(0x808d58);
+    void* world = scene ? At<void*>(scene, 0x40) : nullptr;
+    void* camera = world ? At<void*>(world, 0x7c) : nullptr;
+    if (!camera || At<BYTE>(camera, 0xe4)) return false;
+    v->view = &At<float>(camera, 0x220);
+    v->projection = &At<float>(camera, 0x1e0);
+    return v->projection[0] > 0 && v->projection[5] > 0 && v->projection[11] == 1;
+}
+// x, y: 0..1；返回深度，在后面时为 0 / returns the depth, 0 behind the camera
+float Project(const View& v, const float* p, float* x, float* y) {
+    float e[3];
+    for (int i = 0; i < 3; ++i) e[i] = p[0] * v.view[i] + p[1] * v.view[4 + i] + p[2] * v.view[8 + i] + v.view[12 + i];
+    if (!(e[2] > 0.1f)) return 0;
+    *x = 0.5f + 0.5f * (e[0] * v.projection[0] / e[2] + v.projection[8]);
+    *y = 0.5f - 0.5f * (e[1] * v.projection[5] / e[2] + v.projection[9]);
+    return e[2];
+}
+
+struct Shown {
+    void* target;
+    ULONGLONG since;
+    bool logged;
+} g_shown;
+
+bool BuildMarker(marker::Shape& shape, float width, float height, ULONGLONG now) {
+    void* target = g_marker && g_lock.entity && InParty(g_lock.entity) ? Locked(g_lock.entity) : nullptr;
+    const ULONGLONG age = now - g_lock.seen;
+    if (!target || age > 350) return g_shown.target = nullptr, false;  // 菜单、过场 / menus, scenes
+    if (g_shown.target != target) g_shown.target = target, g_shown.since = now;
+    View view;
+    if (!WorldView(&view)) return false;
+    const float* place = &At<float>(At<void*>(target, kNode), kPosition);
+    const float at[3] = {place[0], place[1] + Middle(target), place[2]};
+    float x, y;
+    const float depth = Project(view, at, &x, &y);
+    if (!(depth > 0) || x < -0.2f || x > 1.2f || y < -0.2f || y > 1.2f) return false;
+    if (!g_shown.logged) {
+        g_shown.logged = true;
+        g_api->log("lock on: marker at %.2f %.2f, depth %.1f, screen %.0fx%.0f", x, y, depth, width, height);
+    }
+    void* body = At<void*>(target, kBody);
+    const float wide = std::clamp(body ? At<float>(body, kWide) : 0.5f, 0.3f, 4.0f), tall = std::clamp(body ? At<float>(body, kTall) : 1.8f, 0.5f, 8.0f);
+    const float per_metre = view.projection[5] * height * 0.5f / depth;
+    const float unit = height / 1080;
+    // 出现时从外面收拢，之后慢慢转动、轻微起伏 / closes in when it appears, then turns slowly and breathes a little
+    const float time = (now - g_shown.since) / 1000.0f;
+    const float come = std::clamp(1 - time / 0.22f, 0.0f, 1.0f), closing = come * come;
+    float radius = std::clamp(std::max(wide, tall * 0.3f) * per_metre, 26 * unit, 105 * unit);
+    const float size = std::clamp(radius * 0.7f, 28 * unit, 46 * unit);
+    radius *= 1 + 1.3f * closing + 0.05f * std::sin(time * 5);
+    const float angle = 45 * kDegree + time * 35 * kDegree - 80 * kDegree * closing;
+    const float alpha = (1 - come * 0.8f) * std::clamp((350.0f - age) / 150, 0.0f, 1.0f);
+    marker::Build(shape, x * width, y * height, radius, size, angle, alpha);
+    return true;
+}
+
+void __cdecl OnFrame(IDirect3DDevice9* device, void*) {
+    if (!device || !g_lock.entity || !g_marker) return void(g_shown.target = nullptr);
+    IDirect3DSurface9* back = nullptr;
+    D3DSURFACE_DESC screen = {};
+    if (FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return;
+    back->GetDesc(&screen);
+    back->Release();
+    static marker::Shape shape;
+    shape.count = 0;
+    if (!BuildMarker(shape, static_cast<float>(screen.Width), static_cast<float>(screen.Height), GetTickCount64())) return;
+    static IDirect3DDevice9* made_for;
+    static IDirect3DTexture9* texture;  // 游戏一直用同一个设备 / the game keeps the same device
+    if (made_for != device) made_for = device, texture = marker::Make(device);
+    marker::Draw(device, texture, shape);
 }
 
 // 核对不符时写明地址，便于看出是哪个模组或版本冲突 / names the address, so that a conflict can be told from the log
@@ -602,6 +906,15 @@ bool Install() {
     ok &= Is(0x47cd01, {0xd8, 0x4f, 0x64});
     ok &= Is(0x5c6dd0, {0xff, 0x15});                                                      // XInputGetState
     ok &= Expect(At<void*>(Va(0x5c6dd0), 2) == Va(0x69a268), 0x5c6dd0);
+    // 第一人称和准星 / first person and the marker
+    ok &= IsCall(0x4b7217, 0x4b7890);
+    ok &= Is(0x4b7890, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf0}) & Is(0x4b7b8b, {0xc2, 0x04, 0});
+    ok &= Is(0x4b78c5, {0x80, 0x7e, 0x4b, 0}) & Is(0x4b7921, {0x8d, 0x7e, 0x3c});
+    ok &= Is(0x5a0436, {0x80, 0x3d}) & Expect(At<void*>(Va(0x5a0436), 2) == Va(0x7c2f2e), 0x5a0436);  // 上下自动瞄准 / vertical auto-aim
+    ok &= Is(0x5a0521, {0xd9, 0x46, 0x68}) & Is(0x5a0c40, {0xd9, 0x40, 0x6c}) & Is(0x5a069b, {0xd8, 0x43, 0x54});
+    ok &= Is(0x40a5e9, {0xa1}) & Expect(At<void*>(Va(0x40a5e9), 1) == Va(0x808d58), 0x40a5e9);        // 画世界的镜头 / the camera of the world
+    ok &= Is(0x40a5ee, {0x8b, 0x48, 0x40, 0x8b, 0x41, 0x7c});
+    ok &= Is(0x5d3d48, {0xd9, 0x9f, 0xe0, 0x01, 0, 0}) & Is(0x5d3de6, {0xd9, 0x98, 0x20, 0x02, 0, 0});
     if (!ok) return false;
 
     g_make_ptr = Va(0x412e90), g_drop_ptr = Va(0x4015e0);
@@ -614,7 +927,7 @@ bool Install() {
     g_walk = reinterpret_cast<decltype(g_walk)>(Va(0x428b00));
     g_displace = Va(0x4c3506), g_from_walking = Va(0x4c381b);
 
-    struct Patch { void* at; BYTE bytes[6]; unsigned size; BYTE old[6]; } patches[12] = {};
+    struct Patch { void* at; BYTE bytes[6]; unsigned size; BYTE old[6]; } patches[14] = {};
     patches[0].at = static_cast<BYTE*>(Va(0x4285c4)) + 1, patches[0].size = 4;
     At<int>(patches[0].bytes, 0) = reinterpret_cast<int>(&OnWalk) - reinterpret_cast<int>(Va(0x4285c9));
     // 从函数开头进入，技能瞄准改的是调用它的指令，两者互不影响
@@ -637,8 +950,14 @@ bool Install() {
         patches[10 + i].at = static_cast<BYTE*>(Va(reach[i])) + 1, patches[10 + i].size = 4;
         At<int>(patches[10 + i].bytes, 0) = reinterpret_cast<int>(&OnInReach) - reinterpret_cast<int>(Va(reach[i] + 5));
     }
+    g_turn = reinterpret_cast<decltype(g_turn)>(Va(0x4b7890));
+    patches[12].at = static_cast<BYTE*>(Va(0x4b7217)) + 1, patches[12].size = 4;
+    At<int>(patches[12].bytes, 0) = reinterpret_cast<int>(&OnTurn) - reinterpret_cast<int>(Va(0x4b721c));
+    patches[13].at = static_cast<void**>(Va(kFirstCamera)) + 3, patches[13].size = 4;
+    g_first_camera = At<CameraFn>(patches[13].at, 0);
+    At<int>(patches[13].bytes, 0) = reinterpret_cast<int>(&OnFirstCamera);
     for (Patch& p : patches) memcpy(p.old, p.at, p.size);
-    for (int i = 0; i < 12; ++i) {
+    for (int i = 0; i < 14; ++i) {
         if (g_api->write_memory(patches[i].at, patches[i].bytes, patches[i].size)) continue;
         while (i--) g_api->write_memory(patches[i].at, patches[i].old, patches[i].size);
         g_api->log("lock on: the game's code could not be changed");
@@ -664,8 +983,8 @@ void AddOptions() {
     SudekiFixOption o = {sizeof(o)};
     o.key = "LockOn";
     o.name = zh ? L"战 斗 中 锁 定 敌 人" : L"Lock On in Combat";
-    o.info = zh ? L"战 斗 中 按 第 一 人 称 键（ 手 柄 LT） 锁 定 敌 人， 再 按 一 次 取 消。 只 用 于 近 战 角 色。"
-                : L"In combat the first person button (LT) locks on to an enemy, and lets go when pressed again. Melee characters only.";
+    o.info = zh ? L"战 斗 中 按 第 一 人 称 键（ 手 柄 LT） 锁 定 敌 人， 再 按 一 次 取 消。 第 一 人 称 的 角 色 要 按 住。"
+                : L"In combat the first person button (LT) locks on to an enemy, and lets go when pressed again. Hold it with the characters in first person.";
     o.max = o.step = o.default_value = 1;
     o.labels = kOnOff[zh];
     o.changed = &OnOption;
@@ -681,6 +1000,21 @@ void AddOptions() {
     o.labels = kFollows[zh];
     o.user = &g_follow;
     g_api->add_option(g_api, &o);
+
+    o.key = "FirstPerson";
+    o.name = zh ? L"第 一 人 称 锁 定" : L"Lock On in First Person";
+    o.info = zh ? L"第 一 人 称 战 斗 中 按 住 锁 定 键， 视 角 跟 随 敌 人 的 速 度。 右 摇 杆 可 以 微 调， 用 力 左 右 推 切 换 目 标。"
+                : L"How fast the view follows the enemy while the button is held in first person. The right stick adjusts the aim; a hard push picks another target.";
+    o.user = &g_first;
+    g_api->add_option(g_api, &o);
+
+    o.key = "Marker";
+    o.name = zh ? L"锁 定 标 记" : L"Lock On Marker";
+    o.info = zh ? L"在 锁 定 的 敌 人 身 上 显 示 红 色 标 记。" : L"Shows a red marker on the enemy that is locked on to.";
+    o.max = o.default_value = 1;
+    o.labels = kOnOff[zh];
+    o.user = &g_marker;
+    g_api->add_option(g_api, &o);
 }
 
 }  // namespace
@@ -693,11 +1027,14 @@ extern "C" __declspec(dllexport) BOOL __cdecl SudekiFixModInit(const SudekiFixAp
     g_api = api;
     g_enabled = api->get_int(api, "LockOn", 1) != 0;
     g_follow = std::clamp(api->get_int(api, "Camera", 2), 0, 3);
+    g_first = std::clamp(api->get_int(api, "FirstPerson", 2), 0, 3);
+    g_marker = api->get_int(api, "Marker", 1) != 0;
     if (!Install()) {
         api->log("lock on: OFF, nothing changed. Another mod or version changed the code named above");
         return FALSE;
     }
     AddOptions();
-    api->log("lock on 1.1: ready, %s, camera %d", g_enabled ? "on" : "off", g_follow);
+    api->add_frame_callback(&OnFrame, nullptr);
+    api->log("lock on 1.2: ready, %s, camera %d, first person %d, marker %d", g_enabled ? "on" : "off", g_follow, g_first, g_marker);
     return TRUE;
 }
