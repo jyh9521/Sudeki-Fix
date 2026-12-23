@@ -16,7 +16,6 @@
 | 高帧率镜头修复 | 原版镜头的跟随速度随帧率升高而变慢，超过 60 帧会跟不上人物、卡进墙和地面；补丁让它在任何帧率下都按 60 帧时的速度跟随 |
 | 镜头防穿模 | 原版跟随镜头只会慢慢绕开遮挡，上下坡、贴近岩壁时常常钻进地面或石头里；补丁用游戏自己的镜头碰撞检测，画面上的镜头在挡住时移到墙和地面前面，离开后平滑退回原位。镜头本身的跟随逻辑不变。默认开启，可在设置页关闭。0.11.0 新增，还没有经过游戏内验收 |
 | 视角上下调节 | 原版里右摇杆上下、鼠标前后移动只会拉近拉远镜头；默认改为调节视角的上下，从略微仰视到接近俯视。默认右摇杆上推、鼠标前移向上看，设置页的“Invert Camera Up/Down”可以反过来，和游戏自己的第一人称反转选项互不影响。按镜头复位键回到原来的高度，和防穿模一起生效。只影响第三人称的跟随镜头，第一人称和固定镜头不变。镜头远近改用下一行的镜头距离设置。设置页里还可以关掉这项功能（恢复原版的拉近拉远）和调整转动速度。0.13.0 新增，还没有经过游戏内验收 |
-| 右摇杆瞄准技能 | 原版里需要选方向的技能（地上出现扇形、直线或圆形范围的那些）只能用左摇杆选方向，角色会边走边转，右摇杆仍然转动镜头。默认改为等待选方向时，向左或向右推住右摇杆，角色站在原地持续转向，可以转满 360 度，推得越多转得越快，松开就停；期间镜头不跟着右摇杆动，松开后恢复。左摇杆的用法不变。其他时候以及不用选方向的技能，右摇杆与原版一样控制镜头。只影响手柄，鼠标不变。在设置页的“Aim Skills With Right Stick”或 `[Camera] SkillAimRightStick=0` 可以关掉。0.14.0 新增，0.14.1 改为原地转向，还没有经过游戏内验收 |
 | 视野角度、镜头距离 | 探索、战斗镜头都可以调，视野 65° 到 110°（原版 60°），距离 0.75 到 2.5 倍，改完立即生效 |
 | 界面比例和大小 | 原版把 4:3 的界面拉满宽屏；默认改为保持 4:3 比例并居中，铺满全屏的背景和淡入淡出不变。大小可选 50% 到 100%。改完立即生效，也能改回拉伸 |
 | 跳过开场 | 启动后不播放 Climax 标志和开场动画，直接进标题；默认开启。在标题画面再次播放的开场动画不受影响 |
@@ -77,6 +76,7 @@ SudekiFix\mods\
 | 模组 | 作用 | 需要的 SudekiFix | 下载 |
 |---|---|---|---|
 | [连招辅助（Combo Assist）](mods/ComboAssist/) | 连招按键稍早也算按准，按键提示与判定一致，收招前按的攻击不丢；不改伤害和招式。还没有经过游戏内验收 | 0.10.1 以上 | [ComboAssist 1.0](https://github.com/jyh9521/Sudeki-Fix/releases/tag/ComboAssist-v1.0) |
+| [技能瞄准（Skill Aim）](mods/SkillAim/) | 需要选方向的技能：左摇杆只移动，右摇杆 360 度转动技能范围，按攻击键才释放；两项可以分别关掉。还没有经过游戏内验收 | 0.10.1 以上（0.14.0、0.14.1 除外） | 测试中，尚未发布 |
 
 简体中文汉化也是一个模组：[Sudeki-CN](https://github.com/jyh9521/Sudeki-CN)。
 
@@ -100,14 +100,16 @@ build\ui_test.exe "<游戏目录>\SUDEKI.exe"                     # 离线检查
 build\quit_test.exe "<游戏目录>\SUDEKI.exe"                   # 离线检查 Alt+F4
 build\render_test.exe "<游戏目录>\SUDEKI.exe"                 # 离线检查阴影与文本里的图片
 build\mainloop_test.exe "<游戏目录>\SUDEKI.exe"               # 离线检查主循环
-build\camera_test.exe "<游戏目录>\SUDEKI.exe"                 # 离线检查视野、镜头距离、高帧率修复、防穿模、视角上下调节和右摇杆瞄准技能
+build\camera_test.exe "<游戏目录>\SUDEKI.exe"                 # 离线检查视野、镜头距离、高帧率修复、防穿模和视角上下调节
 build\subtitles_test.exe "<游戏目录>\SUDEKI.exe"              # 离线检查字幕
 build\combo_test.exe "<游戏目录>\SUDEKI.exe"                  # 离线检查连招辅助模组
+build\skillaim_test.exe "<游戏目录>\SUDEKI.exe"               # 离线检查技能瞄准模组
 build\baf_test.exe "<游戏目录>"                               # 离线检查封包读写：原版封包重建逐字节一致
 build\mods_test.exe                                          # 离线检查模组加载、条目覆盖和缓存
 python tools\sudeki-modtool\tests\test_modtool.py "<游戏目录>" # 离线检查模组工具
 powershell -ExecutionPolicy Bypass -File tools/package.ps1   # dist\SudekiFix-<版本>.zip
 powershell -ExecutionPolicy Bypass -File tools/package-combo.ps1   # dist\ComboAssist-<版本>.zip
+powershell -ExecutionPolicy Bypass -File tools/package-skillaim.ps1   # dist\SkillAim-<版本>.zip
 ```
 
 ## 兼容性

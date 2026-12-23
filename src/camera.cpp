@@ -19,7 +19,6 @@
 
 #include "game.hpp"
 #include "mainloop.hpp"
-#include "skillaim.hpp"
 
 namespace sfx {
 namespace {
@@ -185,7 +184,7 @@ void Turn(float* v, const float* axis, float angle) {
 
 // Takes this frame's input and tilts the node's matrix; way goes from the
 // chest to the camera. Returns whether anything was turned.
-bool Tilt(void* camera, float* matrix, float* way, float length, float seconds, bool same, bool held) {
+bool Tilt(void* camera, float* matrix, float* way, float length, float seconds, bool same) {
     const float flat = std::sqrt(way[0] * way[0] + way[2] * way[2]);
     float* forward = matrix + 8;
     const float level = std::sqrt(forward[0] * forward[0] + forward[2] * forward[2]);
@@ -198,7 +197,7 @@ bool Tilt(void* camera, float* matrix, float* way, float length, float seconds, 
     // Above 0: up. The value is the one for first person, with the game's
     // option for inverting it applied (on unless the player changed it). That
     // is taken out again: this view has a setting of its own.
-    float input = held ? 0 : At<float>(camera, game::kCameraInputPitch);
+    float input = At<float>(camera, game::kCameraInputPitch);
     if (Global<BYTE>(game::kInvertPitch)) input = -input;
     if (g_cfg.vertical_invert) input = -input;
     if (At<float>(camera, game::kCameraInputReturn) > 0.5f) g_tilt_return = true;
@@ -269,7 +268,7 @@ void Release(void* counted) {
 
 // Changes where the camera is drawn from: tilted as the player wants, and in
 // front of walls and floors.
-void Place(void* camera, void* data, float seconds, bool held) {
+void Place(void* camera, void* data, float seconds) {
     void* node = At<void*>(camera, game::kCameraNode);
     float* matrix = &At<float>(node, game::kNodeMatrix);
     float* place = &At<float>(node, game::kNodePosition);
@@ -285,7 +284,7 @@ void Place(void* camera, void* data, float seconds, bool held) {
     if (At<float>(data, game::kDataTarget + 0xc) != 1.0f || !(length > 1.0f && length < 60.0f)) return;
     float chosen[16];
     std::copy(matrix, matrix + 16, chosen);
-    if (g_tilt_ready && g_cfg.vertical_look) g_tilted = Tilt(camera, matrix, way, length, seconds, same, held);
+    if (g_tilt_ready && g_cfg.vertical_look) g_tilted = Tilt(camera, matrix, way, length, seconds, same);
     const float wanted[3] = {chest[0] + way[0], chest[1] + way[1], chest[2] + way[2]};
     float shown = length;
     if (g_cfg.camera_collision) {
@@ -327,15 +326,12 @@ void __fastcall My_FollowCameraUpdate(void* self, void*, void* camera, void* dat
     }
     if (data) ++At<uint32_t>(data, 4);  // the call gives up the reference passed to it
     const bool tilts = camera && g_tilt_ready && g_cfg.vertical_look;
-    const bool held = camera && SkillAimHoldsCamera();  // the right stick is aiming a skill
-    float zoom = 0, yaw = 0;
-    if (tilts || held) std::swap(zoom, At<float>(camera, game::kCameraInputZoom));
-    if (held) std::swap(yaw, At<float>(camera, game::kCameraInputYaw));
+    float zoom = 0;
+    if (tilts) std::swap(zoom, At<float>(camera, game::kCameraInputZoom));
     update(self, camera, data, seconds);
-    if (tilts || held) At<float>(camera, game::kCameraInputZoom) = zoom;  // only changes are reported, so the values have to stay
-    if (held) At<float>(camera, game::kCameraInputYaw) = yaw;
+    if (tilts) At<float>(camera, game::kCameraInputZoom) = zoom;  // only changes are reported, so the value has to stay
     if (node && data && (g_cfg.camera_collision || tilts) && At<void*>(camera, game::kCameraNode) == node) {
-        Place(camera, data, seconds, held);
+        Place(camera, data, seconds);
     } else if (g_kept.node == node) {
         g_kept.node = nullptr;
         g_tilted = false;

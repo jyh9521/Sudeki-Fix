@@ -111,38 +111,12 @@ constexpr size_t kNodeChanges = 0x2c;                // word, counted up when th
 constexpr size_t kDataTarget = 0x70;                 // position of the followed character
 
 // Looking up and down: what the camera's input handler (0x4e85f0) stores.
-constexpr size_t kCameraInputYaw = 0x64;             // right stick or mouse, sideways
 constexpr size_t kCameraInputZoom = 0x68;            // right stick or mouse, for the distance
 constexpr size_t kCameraInputPitch = 0x6c;           // the same for first person
 constexpr uintptr_t kInvertPitch = 0x7c2fe3;         // byte, the game's option; when set, up is negative there
 constexpr size_t kCameraInputReturn = 0x78;          // 1 while "camera behind the character" is held
 constexpr uintptr_t kStickDirectionReturn = 0x4e8d0f; // after the calls that turn the left stick
 constexpr uintptr_t kStickStoredReturn = 0x429282;    // into a direction, the second after a camera cut
-
-// Aiming skills (see docs/TECHNICAL.md).
-constexpr uintptr_t kPadControl = 0x808da4;          // CGamePadControlComponent*
-constexpr uintptr_t kPadControlTable = 0x6c9f5c;
-constexpr uintptr_t kPadControlUpdate = 0x427cf0;    // place 1; thiscall, stack: the state of this frame
-constexpr uintptr_t kFirstPerson = 0x808da8;         // object, +0xa0 bit 0: first person
-constexpr size_t kPadStickX = 0x50, kPadStickY = 0x68;  // last events of the left stick, repeated each frame
-constexpr size_t kPadMode = 0x80;                    // 1: the character is controlled
-constexpr size_t kPadTargetTime = 0x1d8;             // seconds left for aiming a skill
-constexpr size_t kPadEntity = 0x248;
-constexpr size_t kEntityName = 0x38;                 // counted name, +4: the characters
-constexpr size_t kEntityNode = 0x44;
-constexpr size_t kEntityTurning = 0x8c;              // CTurnController*
-constexpr size_t kEntityArbiter = 0x90;
-constexpr size_t kEntityTargeter = 0xac;
-constexpr size_t kNodeFacing = 0x50;                 // the way the character faces
-constexpr size_t kTargeterDirection = 0x48;
-constexpr uintptr_t kFace = 0x4b6e50;                // edi = turning, eax = direction, stack: 1 at once, 0 bit by bit
-constexpr size_t kEntitySkill = 0xd8;                // CSkill*
-constexpr uint32_t kArbiterStrafes = 0x400000;       // in its flags at +0x50
-constexpr size_t kSkillInfo = 0x3c;                  // one pointer per skill
-constexpr int kSkillSlots = 12;
-constexpr size_t kSkillActive = 0x6c;
-constexpr size_t kSkillIndex = 0x70;
-constexpr size_t kSkillInfoNumber = 0xc;             // the number in the script's name
 
 // Window class the renderer creates (0x68d970).
 constexpr const char* kRenderWindowClass = "Render Window";
@@ -268,31 +242,6 @@ constexpr Signature kCameraTiltSignatures[] = {
     {0x55874b, {0xd9, 0x80, 0xb0, 0x00, 0x00, 0x00}, 6, 0},                    // its third row is the view
     {0x4e8d09, {0xff, 0x15, 0xb4, 0xa2, 0x69, 0x00}, 6, 2},                    // call D3DXVec3TransformCoord
     {0x42927c, {0xff, 0x15, 0xb4, 0xa2, 0x69, 0x00}, 6, 2},
-};
-constexpr Signature kSkillAimSignatures[] = {
-    {0x427cf0, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8, 0x83, 0xec}, 8, 0},
-    {0x427f8b, {0xd8, 0x93, 0xd8, 0x01, 0x00, 0x00, 0xdf, 0xe0}, 8, 0},        // the time left for aiming
-    {0x427fdd, {0xd9, 0x43, 0x5c}, 3, 0},                                      // stops turning when both
-    {0x427feb, {0xd9, 0x43, 0x74}, 3, 0},                                      // values are 0
-    {0x428114, {0x8b, 0x17, 0x8b, 0x12, 0x8d, 0x43, 0x50, 0x50}, 8, 0},        // repeats the two events
-    {0x428124, {0x8d, 0x4b, 0x68}, 3, 0},
-    {0x4278fc, {0x83, 0xf8, 0x29, 0x75, 0x14}, 5, 0},                          // sideways
-    {0x427915, {0x83, 0xf8, 0x28}, 3, 0},                                      // forwards
-    {0x428b4b, {0xd9, 0x83, 0xa0, 0x01, 0x00, 0x00, 0xd9, 0xe1}, 8, 0},        // walks and turns with them
-    {0x428bc2, {0xe8, 0xa9, 0x24, 0x0b, 0x00}, 5, 0},                          // or stands still
-    {0x42800a, {0x8b, 0xba, 0x8c, 0x00, 0x00, 0x00}, 6, 0},                    // the turning of the character
-    {0x4b6e50, {0x83, 0xec, 0x1c, 0x80, 0x7f, 0x4a, 0x06, 0x56}, 8, 0},
-    {0x4b6efd, {0x80, 0x7c, 0x24, 0x24, 0x00}, 5, 0},                          // at once or not
-    {0x42906d, {0x8b, 0x83, 0xac, 0x00, 0x00, 0x00, 0x8b, 0x5b}, 8, 0},        // the targeter gets the facing
-    {0x429097, {0x89, 0x48, 0x48}, 3, 0},
-    {0x42959f, {0xd9, 0x99, 0xd8, 0x01, 0x00, 0x00}, 6, 0},                    // starts aiming
-    {0x40a190, {0xa1, 0xa4, 0x8d, 0x80, 0x00}, 5, 1},                          // mov eax, the controls
-    {0x4282ec, {0xa1, 0xa8, 0x8d, 0x80, 0x00}, 5, 1},                          // and first person
-    {0x4282f1, {0xf6, 0x80, 0xa0, 0x00, 0x00, 0x00, 0x01}, 7, 0},
-    {0x4b4f81, {0x8b, 0x57, 0x70, 0x89, 0x74, 0x24, 0x1c, 0x89}, 8, 0},        // the skill in use
-    {0x4b4f8c, {0x8b, 0x44, 0x97, 0x3c, 0x8b, 0x48, 0x0c, 0x51}, 8, 0},        // and its number
-    {0x43ae3d, {0x8b, 0x49, 0x0c, 0x81, 0xe6, 0xff, 0x1f, 0x00}, 8, 0},        // the character's name
-    {0x47cd01, {0xd8, 0x4f, 0x64}, 3, 0},                                      // the camera turns with its input
 };
 
 }  // namespace sfx::game

@@ -210,7 +210,6 @@ const Setting kSettings[] = {
     {L"VerticalSpeed", [](const Config& c) { return std::to_wstring(c.vertical_speed) + L"%"; },
      [](Config& c, int d) { c.vertical_speed = Step({25, 50, 75, 100, 125, 150, 175, 200, 250, 300, 400}, c.vertical_speed, d); }},
     {L"VerticalInvert", [](const Config& c) { return OnOff(c.vertical_invert); }, [](Config& c, int) { c.vertical_invert = !c.vertical_invert; }},
-    {L"SkillAimRightStick", [](const Config& c) { return OnOff(c.skill_aim_right_stick); }, [](Config& c, int) { c.skill_aim_right_stick = !c.skill_aim_right_stick; }},
     {L"UIProportions", [](const Config& c) { return Text(c.ui_proportions ? L"Value.Centred" : L"Value.Stretched"); },
      [](Config& c, int) { c.ui_proportions = !c.ui_proportions; }},
     {L"UISize", [](const Config& c) { return std::to_wstring(c.ui_size) + L"%"; },
@@ -225,7 +224,7 @@ const Setting kSettings[] = {
     {L"Mods", [](const Config& c) { return OnOff(c.mods); }, [](Config& c, int) { c.mods = !c.mods; }},
 };
 
-constexpr int kKeysRow = 20, kButtonsRow = 21;
+constexpr int kKeysRow = 19, kButtonsRow = 20;
 // After the settings, only when plugins added options: opens their page.
 constexpr int kModRow = static_cast<int>(std::size(kSettings));
 
@@ -447,7 +446,6 @@ void Save() {
     g_cfg.vertical_look = g_edit.vertical_look;
     g_cfg.vertical_speed = g_edit.vertical_speed;
     g_cfg.vertical_invert = g_edit.vertical_invert;
-    g_cfg.skill_aim_right_stick = g_edit.skill_aim_right_stick;
     g_cfg.ui_proportions = g_edit.ui_proportions;
     g_cfg.ui_size = g_edit.ui_size;
     g_cfg.subtitles = g_edit.subtitles;

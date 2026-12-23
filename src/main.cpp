@@ -8,7 +8,6 @@
 #include "mainloop.hpp"
 #include "padicons.hpp"
 #include "quit.hpp"
-#include "skillaim.hpp"
 #include "subtitles.hpp"
 
 #include <unknwn.h>
@@ -63,7 +62,6 @@ void Start(HMODULE self) {
     sfx::InstallQuit(GetModuleHandleW(nullptr));
     sfx::InstallMainLoop(GetModuleHandleW(nullptr));
     sfx::InstallCamera(GetModuleHandleW(nullptr));
-    sfx::InstallSkillAim();
     sfx::InstallSubtitles(GetModuleHandleW(nullptr));
 }
 

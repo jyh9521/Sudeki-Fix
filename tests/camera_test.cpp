@@ -1,5 +1,4 @@
-// Offline check of the cameras (src/camera.cpp) and of aiming skills with the
-// right stick (src/skillaim.cpp).
+// Offline check of the view angle and camera distance (src/camera.cpp).
 //   build\camera_test.exe <path to SUDEKI.exe>
 // Maps the game's image as data. The sets are made up; their values are read
 // back with the game's own routine, and a stand-in camera takes its set
@@ -12,14 +11,11 @@
 
 #include "../src/camera.hpp"
 #include "../src/game.hpp"
-#include "../src/skillaim.hpp"
 
 namespace sfx {
 static bool g_in_control;
 bool PlayerInControl() { return g_in_control; }
 void LoadKeyMap(const std::wstring&) {}
-static float g_right[2];
-void RightStick(float* x, float* y) { *x = g_right[0], *y = g_right[1]; }
 }
 using namespace sfx;
 
@@ -104,11 +100,10 @@ static bool Near(double a, double b) { return std::fabs(a - b) < 0.01; }
 // Stand-ins for the game's update of a follow camera and for its sweep.
 static void* g_node;
 static float g_wanted[3], g_seen[3];
-static float g_zoom_seen, g_yaw_seen, g_view_seen[12];
+static float g_zoom_seen, g_view_seen[12];
 static void __fastcall FakeUpdate(void*, void*, void* camera, void* data, float) {
     float* place = &At<float>(g_node, 0xc0);
     g_zoom_seen = At<float>(camera, 0x68);
-    g_yaw_seen = At<float>(camera, 0x64);
     memcpy(g_view_seen, &At<float>(g_node, 0x90), sizeof(g_view_seen));
     for (int i = 0; i < 3; ++i) g_seen[i] = place[i], place[i] = g_wanted[i];
     --At<uint32_t>(data, 4);
@@ -155,42 +150,6 @@ static void StickDirection(void* camera, const float* stick, float* world) {
         mov eax, camera
         call fn
     }
-}
-
-// The part of the game's update of the controls that matters for aiming
-// (0x427cf0): it repeats the two events of the left stick through its own
-// handler and then walks and turns with them, both by the game's own code.
-static void __fastcall FakePadUpdate(void* pad, void*, void* state) {
-    auto handle = reinterpret_cast<void(__thiscall*)(void*, void*)>(GameAddr(0x4277b0));
-    handle(static_cast<BYTE*>(pad) + 0x2c, static_cast<BYTE*>(pad) + 0x50);
-    handle(static_cast<BYTE*>(pad) + 0x2c, static_cast<BYTE*>(pad) + 0x68);
-    reinterpret_cast<void(__stdcall*)(void*, float)>(GameAddr(0x428b00))(pad, At<float>(state, 0xc));
-}
-static float g_faced[3], g_walk;
-static int g_turns;
-static void __stdcall FakeTurn(void*, const float* direction, float speed, float, int) {
-    for (int i = 0; i < 3; ++i) g_faced[i] = direction[i];
-    g_walk = speed;
-    ++g_turns;
-}
-// Stands in for the routine that turns a node (0x5114d0): esi = node, ecx = direction.
-static __declspec(naked) void FakeFace() {
-    __asm {
-        push eax
-        mov eax, [ecx]
-        mov [esi + 0x50], eax
-        mov eax, [ecx + 4]
-        mov [esi + 0x54], eax
-        mov eax, [ecx + 8]
-        mov [esi + 0x58], eax
-        pop eax
-        ret
-    }
-}
-static float* WINAPI TransformCoord(float* out, const float* v, const float* m) {
-    const float x = v[0], y = v[1], z = v[2];
-    for (int i = 0; i < 3; ++i) out[i] = x * m[i] + y * m[4 + i] + z * m[8 + i] + m[12 + i];
-    return out;
 }
 
 int wmain(int argc, wchar_t** argv) {
@@ -512,174 +471,6 @@ int wmain(int argc, wchar_t** argv) {
         CHECK(at(place, 10, 3.2, 14) && same_view(view) && g_zoom_seen == 0.7f && At<float>(cam, 0x68) == 0.7f);
         CHECK(At<uint32_t>(data, 4) == 100);
         g_cfg.vertical_look = 1;
-
-        // Aiming skills with the right stick.
-        Jump(game::kPadControlUpdate, reinterpret_cast<void*>(&FakePadUpdate));
-        BYTE* first = reinterpret_cast<BYTE*>(GameAddr(game::kPadControlUpdate));
-        const BYTE jump[5] = {first[0], first[1], first[2], first[3], first[4]};
-        const BYTE original[5] = {0x55, 0x8b, 0xec, 0x83, 0xe4};
-        memcpy(first, original, 5);  // for the check of the game's code
-        InstallSkillAim();
-        memcpy(first, jump, 5);
-        FlushInstructionCache(GetCurrentProcess(), first, 5);
-        void** pad_table = reinterpret_cast<void**>(GameAddr(game::kPadControlTable));
-        CHECK(pad_table[1] != first);
-        Jump(0x4dae80, reinterpret_cast<void*>(&FakeTurn));
-        Jump(0x5114d0, reinterpret_cast<void*>(&FakeFace));
-        void** transform_coord = reinterpret_cast<void**>(GameAddr(0x69a2b4));
-        VirtualProtect(transform_coord, 4, PAGE_READWRITE, &old);
-        *transform_coord = reinterpret_cast<void*>(&TransformCoord);
-        VirtualProtect(reinterpret_cast<void*>(GameAddr(0x808000)), 0x2000, PAGE_READWRITE, &old);
-
-        static BYTE pad[0x400], entity[0x200], arbiter[0x400], targeter[0x400], turning[0x100], body[0x100], walking[0x200], skill[0x100], info[0x20], first_person[0x100];
-        struct { int users; const char* text; } name = {1, "PC_Tal"};
-        At<void*>(reinterpret_cast<void*>(GameAddr(game::kPadControl)), 0) = pad;
-        At<void*>(reinterpret_cast<void*>(GameAddr(game::kFirstPerson)), 0) = first_person;
-        At<int>(pad, 0x4c) = 0;
-        At<int>(pad, 0x50) = 0x29, At<int>(pad, 0x68) = 0x28;
-        At<int>(pad, 0x80) = 1;
-        At<int>(pad, 0x88) = 3;                                       // the third controller
-        At<short>(pad, 0x64) = At<short>(pad, 0x7c) = 3;
-        At<float>(pad, 0x1b8) = 1;
-        At<uint32_t>(pad, 0x1d0) = 0xf;
-        pad[0x1ca] = 1;                                               // directions from the matrix below
-        for (int i = 0; i < 4; ++i) At<float>(pad, 0x1f0 + i * 20) = 1;
-        At<float>(pad, 0x1f0 + 0x28) = -1;                            // looking along -z, right is +x
-        At<void*>(pad, 0x248) = entity;
-        At<void*>(entity, 0x38) = &name;
-        At<void*>(entity, 0x90) = arbiter;
-        At<void*>(arbiter, 0x10) = entity;
-        At<void*>(entity, 0xac) = targeter;
-        At<void*>(entity, 0x8c) = turning;
-        At<void*>(turning, 0x10) = entity;
-        At<void*>(entity, 0x44) = body;
-        At<void*>(entity, 0x80) = walking;
-        walking[0xbe] = 8;
-        At<void*>(entity, 0xd8) = skill;
-        At<void*>(skill, 0x3c + 2 * 4) = info;
-        At<int>(info, 0xc) = 5;
-        skill[0x6c] = 1;
-        At<int>(skill, 0x70) = 2;
-        BYTE frame[0x20] = {};
-        At<float>(frame, 0xc) = 1.0f / 60;
-        float& time_left = At<float>(pad, 0x1d8);
-        auto left = [&](float x, float y) {
-            At<float>(pad, 0x5c) = x, At<float>(pad, 0x74) = y;
-            At<int>(pad, 0x58) = x != 0, At<int>(pad, 0x70) = y != 0;
-        };
-        auto frame_turns = [&](float x, float y) {                    // one frame with the right stick there
-            g_right[0] = x, g_right[1] = y;
-            g_turns = 0, g_walk = -1;
-            At<float>(walking, 0x24) = 1;
-            BYTE before[0x30];
-            memcpy(before, pad + 0x50, sizeof(before));
-            reinterpret_cast<void(__thiscall*)(void*, void*)>(pad_table[1])(pad, frame);
-            CHECK(!memcmp(before, pad + 0x50, sizeof(before)));       // the left stick's own values are back
-            return g_turns == 1;
-        };
-        auto faces = [&](double x, double z) { return Near(g_faced[0], x) && Near(g_faced[1], 0) && Near(g_faced[2], z); };
-
-        left(1, 0);                                                   // the game alone: right is +x, at full speed
-        CHECK(frame_turns(0, 0) && faces(1, 0) && Near(g_walk, 1));
-        left(0, 1);
-        CHECK(frame_turns(0, 0) && faces(0, -1));
-        CHECK(frame_turns(1, 0) && faces(0, -1) && Near(g_walk, 1));  // not aiming: the right stick changes nothing
-        time_left = 5;
-        CHECK(frame_turns(0, 0) && faces(0, -1) && Near(g_walk, 1));  // aiming with the left stick as before
-        // The right stick: stands still and turns, whatever the left stick does.
-        float* facing = &At<float>(body, 0x50);
-        auto face = [&](float x, float z) { facing[0] = x, facing[1] = 0, facing[2] = z; };
-        auto stands = [&](float x, float y) { return !frame_turns(x, y) && At<float>(walking, 0x24) == 0; };
-        auto degrees = [&] { return std::atan2(facing[0], -facing[2]) * 180 / 3.14159265; };  // clockwise from -z
-        for (int i = 0; i < 2; ++i) {
-            face(0, -1);
-            CHECK(stands(1, 0) && Near(degrees(), 4.5));              // 270 degrees per second, to the right
-            CHECK(Near(At<float>(targeter, 0x48), facing[0]) && Near(At<float>(targeter, 0x50), facing[2]) && Near(At<float>(turning, 0x3c), facing[0]) && Near(At<float>(turning, 0x44), facing[2]));
-            face(0, -1);
-            CHECK(stands(-1, 0.2f) && Near(degrees(), -4.5));
-            face(0, -1);
-            CHECK(stands(0.62f, 0) && Near(degrees(), 1.6875));       // half way: finer
-            CHECK(stands(0.62f, 0) && Near(degrees(), 3.375));
-            left(0, 0);
-        }
-        face(0, -1);
-        CHECK(stands(0, 0) && stands(0.2f, 0) && stands(0, 1) && Near(degrees(), 0));  // let go, or not sideways
-        for (int fps : {30, 60, 240}) {                               // all the way round in 1.33 seconds
-            At<float>(frame, 0xc) = 1.0f / fps;
-            face(0, -1);
-            double turned = 0, was = 0;
-            for (int i = 0; i < fps * 4 / 3; ++i) {
-                stands(1, 0);
-                double part = degrees() - was;
-                if (part < -180) part += 360;
-                turned += part, was = degrees();
-            }
-            CHECK(std::fabs(turned - 270.0 * (fps * 4 / 3) / fps) < 0.1 && turned > 350);
-        }
-        At<float>(frame, 0xc) = 1.0f / 60;
-        auto turns = [&] { face(0, -1); return stands(1, 0) && degrees() > 1; };
-        auto never = [&] { face(0, -1); return !frame_turns(1, 0) && degrees() == 0 && !SkillAimHoldsCamera(); };
-        time_left = -1;
-        CHECK(SkillAimHoldsCamera() == false && never());
-        time_left = 5;
-        g_cfg.skill_aim_right_stick = 0;
-        CHECK(never());
-        g_cfg.skill_aim_right_stick = 1;
-        first_person[0xa0] = 1;
-        CHECK(never());
-        first_person[0xa0] = 0;
-        At<int>(arbiter, 0x50) = 0x400000;
-        CHECK(never());
-        At<int>(arbiter, 0x50) = 0;
-        skill[0x6c] = 0;
-        CHECK(never());
-        skill[0x6c] = 1;
-        const std::map<std::string, std::vector<int>> aimed = {{"PC_Tal", {2, 3, 5}}, {"PC_Buki", {1, 2}}, {"PC_Elco", {0, 1, 2}}, {"PC_Ailish", {0, 1, 4}}, {"NPC_Other", {}}};
-        for (const auto& c : aimed) {
-            name.text = c.first.c_str();
-            for (int i = 0; i < 7; ++i) {
-                At<int>(info, 0xc) = i;
-                const bool wanted = std::find(c.second.begin(), c.second.end(), i) != c.second.end();
-                frame_turns(0, 0);
-                SkillAimHoldsCamera();                                // forgets the last one
-                CHECK(wanted ? turns() && SkillAimHoldsCamera() : never());
-            }
-        }
-        name.text = "PC_Tal";
-        At<int>(info, 0xc) = 5;
-
-        // The camera stays out of it until the stick is let go.
-        for (int look = 0; look < 2; ++look) {
-            g_cfg.vertical_look = look;
-            g_right[0] = g_right[1] = 0;
-            At<float>(cam, 0x78) = 1;
-            reset();
-            tilt(0, 0, 1, 1.0f / 60);
-            At<float>(cam, 0x78) = 0;
-            tilt(0, 0, 120, 1.0f / 60);
-            time_left = 5;
-            At<float>(cam, 0x64) = 0.9f;
-            g_right[0] = 0.9f, g_right[1] = -0.4f;
-            tilt(-0.4f, 0.5f, 20, 1.0f / 60);
-            CHECK(g_yaw_seen == 0 && g_zoom_seen == 0 && same_view(view) && at(place, 10, 3.2, 14));
-            CHECK(At<float>(cam, 0x64) == 0.9f && At<float>(cam, 0x68) == 0.5f && At<float>(cam, 0x6c) == -0.4f);
-            time_left = -1;                                           // the skill is let loose with the stick still pushed
-            tilt(-0.4f, 0.5f, 20, 1.0f / 60);
-            CHECK(g_yaw_seen == 0 && same_view(view));
-            g_right[0] = g_right[1] = 0;
-            At<float>(cam, 0x64) = 0;
-            tilt(0, 0, 1, 1.0f / 60);
-            At<float>(cam, 0x64) = 0.9f;                              // and then turns the camera again
-            g_right[0] = 0.9f;
-            tilt(0, 0.5f, 1, 1.0f / 60);
-            CHECK(g_yaw_seen == 0.9f && g_zoom_seen == (look ? 0 : 0.5f));
-            time_left = 5;                                            // the mouse still turns it while aiming
-            g_right[0] = 0;
-            tilt(0, 0.5f, 1, 1.0f / 60);
-            CHECK(g_yaw_seen == 0.9f);
-        }
-        g_cfg.vertical_look = 1;
-        CHECK(At<uint32_t>(data, 4) == 100);
     }
 
     if (g_failed) {

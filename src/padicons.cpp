@@ -112,7 +112,6 @@ std::atomic<bool> g_in_use{false};
 int g_slot = -1;             // XInput slot of the controller, -1: none
 ULONGLONG g_next_probe;
 DWORD g_real_packet, g_packet;
-SHORT g_right_x, g_right_y;
 
 bool Touched(const XINPUT_GAMEPAD& p) {
     auto moved = [](SHORT v) { return v > 12000 || v < -12000; };
@@ -200,8 +199,6 @@ DWORD WINAPI My_XInputGetState(DWORD, XINPUT_STATE* state) {
         now = {};
     }
     if (!choosing_icons) MapButtons(&now.Gamepad);
-    g_right_x = now.Gamepad.sThumbRX;
-    g_right_y = now.Gamepad.sThumbRY;
     now.dwPacketNumber = g_packet;
     if (state) *state = now;
     // "Not connected" makes the game load the keyboard icons.
@@ -383,10 +380,6 @@ void InstallPad(HMODULE game) {
 
 bool PadInUse() { return g_in_use; }
 void NoteKeyboardInput() { g_in_use = false; }
-void RightStick(float* x, float* y) {
-    *x = g_right_x / 32768.0f;
-    *y = g_right_y / 32768.0f;
-}
 
 void UpdatePadIcons(IDirect3DDevice9* dev) {
     if (g_art.empty()) return;
