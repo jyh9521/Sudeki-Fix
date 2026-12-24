@@ -6,6 +6,7 @@
 
 #include "camera.hpp"
 #include "game.hpp"
+#include "recovery.hpp"
 
 namespace sfx {
 namespace {
@@ -45,6 +46,7 @@ BOOL WINAPI My_PeekMessageA(LPMSG message, HWND wnd, UINT first, UINT last, UINT
     if (reinterpret_cast<uintptr_t>(_ReturnAddress()) == GameAddr(game::kMainLoopPeek) && !g_running) {
         g_running = true;
         UpdateCamera();
+        UpdateRecovery();
         g_running = false;
     }
     return o_PeekMessageA(message, wnd, first, last, remove);

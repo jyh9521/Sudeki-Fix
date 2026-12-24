@@ -9,6 +9,7 @@
 #include "mainloop.hpp"
 #include "padicons.hpp"
 #include "quit.hpp"
+#include "recovery.hpp"
 #include "subtitles.hpp"
 
 #include <unknwn.h>
@@ -64,6 +65,7 @@ void Start(HMODULE self) {
     sfx::InstallMainLoop(GetModuleHandleW(nullptr));
     sfx::InstallCamera(GetModuleHandleW(nullptr));
     sfx::InstallAim();
+    sfx::InstallRecovery();
     sfx::InstallSubtitles(GetModuleHandleW(nullptr));
 }
 

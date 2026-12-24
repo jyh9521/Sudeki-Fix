@@ -13,6 +13,7 @@ namespace sfx {
 void LoadKeyMap(const std::wstring&) {}
 static int g_camera_updates;
 void UpdateCamera() { ++g_camera_updates; }
+void UpdateRecovery() {}
 }
 using namespace sfx;
 

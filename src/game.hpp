@@ -110,6 +110,29 @@ constexpr size_t kNodePosition = 0xc0;               // last row of the node's m
 constexpr size_t kNodeChanges = 0x2c;                // word, counted up when the matrix changes
 constexpr size_t kDataTarget = 0x70;                 // position of the followed character
 
+// Climbing and falling (see docs/TECHNICAL.md).
+constexpr uintptr_t kClimbFrame = 0x7c2fd4;          // CClimbingFrame* somebody is at, or null
+constexpr size_t kClimbEntity = 0x10;
+constexpr size_t kClimbState = 0x68;
+constexpr int kClimbAligns = 1, kClimbStays = 5, kClimbDown = 10, kClimbLeft = 0xd;
+constexpr size_t kClimbMounts = 0x64;                // a bit for each cell where people get on and off
+constexpr size_t kClimbWidth = 0x70;                 // bytes: columns, rows, then place on the wall
+constexpr size_t kClimbHeight = 0x71;
+constexpr size_t kClimbColumn = 0x72;
+constexpr size_t kClimbRow = 0x73;
+constexpr size_t kClimbKind = 0x74;                  // bit 0x40: a wall, otherwise a ladder
+constexpr uintptr_t kClimbExit = 0x4d6870;           // stdcall: frame, float[3] result, 1 getting off
+constexpr uintptr_t kNodeSetPlace = 0x403050;        // ecx = node, edx = float[3]
+constexpr uintptr_t kNodeUpdate = 0x510f90;          // stdcall: node
+constexpr size_t kEntityNode = 0x44;
+constexpr size_t kEntityCollision = 0x60;
+constexpr size_t kEntityMovement = 0x80;             // CMovementController*
+constexpr size_t kEntityPlace = 0x18;                // in the node: position of the feet
+constexpr size_t kCollisionFlags = 0x2c;             // bit 0 walls, 1 ground, 2 characters, 3 any at all
+constexpr size_t kMoveGround = 0x20;                 // ground touched in the last step, or null
+constexpr size_t kMoveStepY = 0x38;                  // height of this frame's movement
+constexpr size_t kMoveWeight = 0xbf;                 // byte, bit 1
+
 // Looking up and down: what the camera's input handler (0x4e85f0) stores.
 constexpr size_t kCameraInputZoom = 0x68;            // right stick or mouse, for the distance
 constexpr size_t kCameraInputPitch = 0x6c;           // the same for first person
@@ -201,6 +224,17 @@ constexpr Signature kMainLoopSignatures[] = {
     {0x41d8b0, {0xa1, 0x8c, 0x2f, 0x7c, 0x00, 0x85, 0xc0}, 7, 1},
     {0x49cb4d, {0x83, 0x7d, 0x44, 0x00}, 4, 0},                          // main menu enabled
     {0x427480, {0x8a, 0x41, 0x28, 0xc3}, 4, 0},                          // CGameSpeed::IsGamePaused
+};
+// Falls out of the level.
+constexpr Signature kRecoverySignatures[] = {
+    {0x403050, {0xd9, 0x41, 0x18, 0xd9, 0x02, 0xda, 0xe9}, 7, 0},
+    {0x510f90, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf0, 0x81, 0xec}, 8, 0},
+    {0x4d6879, {0x53, 0x8b, 0x5c, 0x24, 0x3c, 0x55, 0x8b, 0x6c}, 8, 0},              // the place to get off
+    {0x4d5e9e, {0xc7, 0x46, 0x68, 0x0d, 0x00, 0x00, 0x00}, 7, 0},              // the animation of getting off has ended
+    {0x4d5ec2, {0x83, 0xc9, 0x02, 0x89, 0x48, 0x2c}, 6, 0},                    // the ground is solid again
+    {0x4d5ece, {0x80, 0x88, 0xbf, 0x00, 0x00, 0x00, 0x02}, 7, 0},              // and the weight is back
+    {0x4d5297, {0x83, 0x48, 0x2c, 0x07}, 4, 0},                                // the end of a climb
+    {0x4c480c, {0x89, 0x43, 0x20}, 3, 0},                                      // the ground touched
 };
 // Only the view angle and the camera distance need these.
 constexpr Signature kCameraSignatures[] = {

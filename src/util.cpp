@@ -102,6 +102,7 @@ Config ReadConfig(const std::wstring& ini) {
     c.skip_intro = ReadInt(ini, L"Startup", L"SkipIntro", d.skip_intro);
     c.subtitles = ReadInt(ini, L"Subtitles", L"Size", d.subtitles);
     c.relax_audio_cap = ReadInt(ini, L"Audio", L"RelaxAudioCap", d.relax_audio_cap);
+    c.fall_recovery = ReadInt(ini, L"Gameplay", L"FallRecovery", d.fall_recovery);
     c.mods = ReadInt(ini, L"Mods", L"Enable", d.mods);
     c.log = ReadInt(ini, L"Debug", L"Log", d.log);
     if (c.width < 0 || c.height < 0 || (c.width == 0) != (c.height == 0)) c.width = c.height = 0;
@@ -144,6 +145,7 @@ bool WriteConfig(const std::wstring& ini, const Config& c) {
     put_int(L"Startup", L"SkipIntro", old.skip_intro, c.skip_intro);
     put_int(L"Subtitles", L"Size", old.subtitles, c.subtitles);
     put_int(L"Audio", L"RelaxAudioCap", old.relax_audio_cap, c.relax_audio_cap);
+    put_int(L"Gameplay", L"FallRecovery", old.fall_recovery, c.fall_recovery);
     put_int(L"Mods", L"Enable", old.mods, c.mods);
     return ok;
 }
@@ -156,7 +158,8 @@ void LoadConfig() {
         g_cfg.fov, g_cfg.camera_distance, g_cfg.subtitles, g_cfg.relax_audio_cap, g_cfg.mods);
     Log("config: supersampling=%d interface=%d/%d skip_intro=%d camera_collision=%d vertical_look=%d/%d/%d brightness=%d", g_cfg.super_sampling, g_cfg.ui_proportions, g_cfg.ui_size,
         g_cfg.skip_intro, g_cfg.camera_collision, g_cfg.vertical_look, g_cfg.vertical_invert, g_cfg.vertical_speed, g_cfg.brightness);
-    Log("config: horizontal=%d aim=%d/%d smooth=%d", g_cfg.horizontal_speed, g_cfg.aim_horizontal, g_cfg.aim_vertical, g_cfg.aim_smooth);
+    Log("config: horizontal=%d aim=%d/%d smooth=%d fall_recovery=%d", g_cfg.horizontal_speed, g_cfg.aim_horizontal, g_cfg.aim_vertical, g_cfg.aim_smooth,
+        g_cfg.fall_recovery);
     LoadKeyMap(ini);
 }
 
@@ -211,6 +214,7 @@ bool CheckQuitCode() { return CheckFeature(game::kQuitSignatures, "Alt+F4 left t
 bool CheckShadowCode() { return CheckFeature(game::kShadowSignatures, "shadows left to the game"); }
 bool CheckTextImageCode() { return CheckFeature(game::kTextImageSignatures, "pictures in text left to the game"); }
 bool CheckMainLoopCode() { return CheckFeature(game::kMainLoopSignatures, "camera and button settings without effect"); }
+bool CheckRecoveryCode() { return CheckFeature(game::kRecoverySignatures, "falls out of the level left to the game"); }
 bool CheckVoiceCode() { return CheckFeature(game::kVoiceSignatures, "no subtitles for voices"); }
 bool CheckCameraSpringCode() { return CheckFeature(game::kCameraSpringSignatures, "camera springs left to the game"); }
 bool CheckCameraCollisionCode() { return CheckFeature(game::kCameraCollisionSignatures, "camera may go into walls as in the original"); }

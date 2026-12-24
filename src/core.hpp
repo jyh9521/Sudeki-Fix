@@ -8,7 +8,7 @@
 
 #include "../include/sudekifix_api.h"
 
-#define SUDEKIFIX_VERSION "0.15.0"
+#define SUDEKIFIX_VERSION "0.15.1"
 
 namespace sfx {
 
@@ -46,6 +46,8 @@ struct Config {
     int subtitles = 2;      // 0: off, 1-3: size
     // [Audio]
     int relax_audio_cap = 1;
+    // [Gameplay]
+    int fall_recovery = 1;  // 1: characters that fall out of the level come back
     // [Mods]
     int mods = 1;
     // [Debug]
@@ -81,6 +83,7 @@ bool CheckQuitCode();
 bool CheckShadowCode();
 bool CheckTextImageCode();
 bool CheckMainLoopCode();
+bool CheckRecoveryCode();
 bool CheckCameraCode();
 bool CheckCameraSpringCode();
 bool CheckCameraCollisionCode();
