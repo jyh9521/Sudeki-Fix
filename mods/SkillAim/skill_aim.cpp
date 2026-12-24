@@ -72,17 +72,19 @@ float g_left[2];
 bool g_hold_camera;
 bool g_attack;         // 刚按下攻击键 / an attack button went down
 
-// 会显示范围并等待的技能，按脚本名里的编号（见 docs/SKILLAIM.md）。包括圆形的
+// 会显示范围并等待的技能，按脚本名里的编号（见 docs/SKILLAIM.md）。影子世界的 Kazel、
+// Alexine、Nico 的技能脚本只是转到 Tal、Ailish、Buki 的同号脚本，所以完全相同。包括圆形的
 // （Ailish 0、4，Tal 5：朝向无所谓，但要走到合适的位置）和先用直线选中一个敌人的（Elco 5，Tal 4）
 // The skills that show an area and wait, by the number in the script's name
 // (docs/SKILLAIM.md). Among them are the circles (Ailish 0 and 4, Tal 5: the
 // facing does not matter, but the place does) and those whose line marks one
-// enemy first (Elco 5, Tal 4).
+// enemy first (Elco 5, Tal 4). The skills of Kazel, Alexine and Nico in the
+// shadow world only call the script of Tal, Ailish and Buki with the same number.
+constexpr unsigned kAilish = 1u << 0 | 1u << 1 | 1u << 4, kBuki = 1u << 1 | 1u << 2;
+constexpr unsigned kElco = 1u << 0 | 1u << 1 | 1u << 2 | 1u << 5, kTal = 1u << 2 | 1u << 3 | 1u << 4 | 1u << 5;
 struct { const char* character; unsigned skills; } const kAimed[] = {
-    {"PC_Ailish", 1u << 0 | 1u << 1 | 1u << 4},
-    {"PC_Buki", 1u << 1 | 1u << 2},
-    {"PC_Elco", 1u << 0 | 1u << 1 | 1u << 2 | 1u << 5},
-    {"PC_Tal", 1u << 2 | 1u << 3 | 1u << 4 | 1u << 5},
+    {"PC_Ailish", kAilish}, {"PC_Alexine", kAilish}, {"PC_Buki", kBuki}, {"PC_Nico", kBuki},
+    {"PC_Elco", kElco}, {"PC_Tal", kTal}, {"PC_Kazel", kTal},
 };
 
 bool AimedSkill(void* entity) {
@@ -628,6 +630,6 @@ extern "C" __declspec(dllexport) BOOL __cdecl SudekiFixModInit(const SudekiFixAp
     g_chinese = Chinese();
     AddOptions();
     api->add_frame_callback(&OnFrame, nullptr);
-    api->log("skill aim 1.5: ready, right stick %d, speed %d%%, release by button %d, at most %d s", g_aim, g_turn_speed, g_manual, g_limit);
+    api->log("skill aim 1.6: ready, right stick %d, speed %d%%, release by button %d, at most %d s", g_aim, g_turn_speed, g_manual, g_limit);
     return TRUE;
 }

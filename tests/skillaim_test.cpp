@@ -221,7 +221,7 @@ int wmain(int argc, wchar_t** argv) {
     Put(0x6c9f60, update_code);
     for (unsigned table : kCameras) Put(table + 12, &Camera);
     CHECK(!Logged("vanish"));
-    CHECK(SudekiFixModInit(&api) && g_options == 3 && g_frame && *update_slot == &OnUpdate && Logged("skill aim 1.5: ready"));
+    CHECK(SudekiFixModInit(&api) && g_options == 3 && g_frame && *update_slot == &OnUpdate && Logged("skill aim 1.6: ready"));
     CHECK(g_turn_speed == 50);
     g_turn_speed = 100;
     if (others) CHECK(LoadOther(L"walk_speed.dll"));
@@ -429,7 +429,8 @@ int wmain(int argc, wchar_t** argv) {
 
     // Which skills: cones, lines and circles, and the lines that mark an enemy
     // (Tal 4, Elco 5). The others show no area and stay the game's.
-    const std::map<std::string, std::vector<int>> aimed = {{"PC_Tal", {2, 3, 4, 5}}, {"PC_Buki", {1, 2}}, {"PC_Elco", {0, 1, 2, 5}}, {"PC_Ailish", {0, 1, 4}}, {"NPC_Other", {}}};
+    const std::map<std::string, std::vector<int>> aimed = {{"PC_Tal", {2, 3, 4, 5}}, {"PC_Buki", {1, 2}}, {"PC_Elco", {0, 1, 2, 5}}, {"PC_Ailish", {0, 1, 4}},
+        {"PC_KAZEL", {2, 3, 4, 5}}, {"PC_NICO", {1, 2}}, {"PC_ALEXINE", {0, 1, 4}}, {"NPC_Other", {}}};
     for (const auto& c : aimed) {
         name.text = c.first.c_str();
         for (int i = 0; i < 7; ++i) {

@@ -69,11 +69,12 @@ struct Skill {
     float value;         // 每个敌人的分量 / worth per enemy
 };
 // 按脚本编号；范围来自 .area 文件 / by the number of the script; the reach comes from the .area files
-struct { const char* name; Skill skills[6]; } const kCharacters[] = {
-    {"PC_Tal", {{kGiveProtect}, {kNever}, {kLine, 9, 1.0f, 1.3f}, {kLine, 3.8f, 1.9f, 1.0f}, {kSingle, 12, 0, 1.2f}, {kAround, 2.8f, 0, 0.8f}}},
-    {"PC_Ailish", {{kAround, 5.7f, 0, 1.2f}, {kLine, 14, 0.4f, 1.0f}, {kRevive}, {kGiveHaste}, {kAround, 2.8f, 0, 0.9f}, {kHeal}}},
-    {"PC_Buki", {{kNever}, {kLine, 2.7f, 0.9f, 1.1f}, {kLine, 9, 1.0f, 1.3f}, {kGiveRegen}, {kNever}, {kSummon}}},
-    {"PC_Elco", {{kLine, 6.8f, 0.9f, 1.1f}, {kLine, 14, 0.4f, 1.2f}, {kLine, 5.7f, 1.2f, 0.9f}, {kGiveBoost}, {kGiveAll}, {kSingle, 14, 0, 1.6f}}},
+// shadow：影子世界的对应角色，技能脚本和 .area 文件都用同一份 / the counterpart in the shadow world, with the same scripts and .area file
+struct { const char *name, *shadow; Skill skills[6]; } const kCharacters[] = {
+    {"PC_Tal", "PC_Kazel", {{kGiveProtect}, {kNever}, {kLine, 9, 1.0f, 1.3f}, {kLine, 3.8f, 1.9f, 1.0f}, {kSingle, 12, 0, 1.2f}, {kAround, 2.8f, 0, 0.8f}}},
+    {"PC_Ailish", "PC_Alexine", {{kAround, 5.7f, 0, 1.2f}, {kLine, 14, 0.4f, 1.0f}, {kRevive}, {kGiveHaste}, {kAround, 2.8f, 0, 0.9f}, {kHeal}}},
+    {"PC_Buki", "PC_Nico", {{kNever}, {kLine, 2.7f, 0.9f, 1.1f}, {kLine, 9, 1.0f, 1.3f}, {kGiveRegen}, {kNever}, {kSummon}}},
+    {"PC_Elco", nullptr, {{kLine, 6.8f, 0.9f, 1.1f}, {kLine, 14, 0.4f, 1.2f}, {kLine, 5.7f, 1.2f, 0.9f}, {kGiveBoost}, {kGiveAll}, {kSingle, 14, 0, 1.6f}}},
 };
 const char* const kKindNames[] = {"-", "around", "line", "single", "heal", "revive", "regen", "protect", "haste", "boost", "all", "summon"};
 
@@ -82,7 +83,7 @@ const Skill* SkillsOf(void* entity) {
     const char* text = name ? At<const char*>(name, 4) : nullptr;
     if (!text) return nullptr;
     for (const auto& c : kCharacters) {
-        if (!_stricmp(text, c.name)) return c.skills;
+        if (!_stricmp(text, c.name) || (c.shadow && !_stricmp(text, c.shadow))) return c.skills;
     }
     return nullptr;
 }
@@ -899,6 +900,6 @@ extern "C" __declspec(dllexport) BOOL __cdecl SudekiFixModInit(const SudekiFixAp
         return FALSE;
     }
     AddOptions();
-    api->log("companion skills 1.2: ready, level %d", g_level);
+    api->log("companion skills 1.3: ready, level %d", g_level);
     return TRUE;
 }

@@ -1,13 +1,13 @@
 // 锁定敌人 / Lock On
 //
 // 战斗中按第一人称键（手柄 LT）锁定一个敌人：角色一直面向它，左摇杆绕着它走，
-// 镜头跟到角色身后，右摇杆左右拨换目标。第一人称的 Ailish 和 Elco 是按住锁定，
+// 镜头跟到角色身后，右摇杆左右拨换目标。第一人称的 Ailish、Alexine 和 Elco 是按住锁定，
 // 视角平滑地跟着敌人，右摇杆仍可微调。锁定的敌人身上画出准星（marker.hpp）。
 // 原版自带锁定目标的代码和标记，只是战斗中没有按键能用到（见 docs/LOCKON.md）。
 // In combat the first person button (LT on a controller) locks on to an enemy:
 // the character keeps facing it, the left stick circles it, the camera stays
 // behind the character and the right stick picks another target. In first
-// person (Ailish, Elco) the button is held: the view follows the enemy softly
+// person (Ailish, Alexine, Elco) the button is held: the view follows the enemy softly
 // and the right stick still adjusts the aim. A marker is drawn on the enemy
 // (marker.hpp). The game has code and a marker for a locked target, but no
 // button reaches them in combat (see docs/LOCKON.md).
@@ -64,8 +64,8 @@ constexpr float kMouseFlick = 35 * kDegree;       // 原本会让镜头转过的
 constexpr float kSlack = 5 * kDegree;             // 镜头不必正对目标 / the camera need not point at the target exactly
 constexpr float kMostTurn = 240 * kDegree;        // 每秒 / per second
 constexpr int kMost = 15;
-// 选目标和放开的距离。游戏给 Tal 和 Buki 的是 0，见 OnInReach
-// How far targets are picked and kept. The game has 0 for Tal and Buki, see OnInReach.
+// 选目标和放开的距离。游戏给近战角色的是 0，见 OnInReach
+// How far targets are picked and kept. The game has 0 for the melee characters, see OnInReach.
 constexpr float kReach = 20, kLetGo = 22;
 // 第一人称：远程武器；准心附近才锁定 / in first person: ranged weapons, and only what is near the crosshair
 constexpr float kReachFirst = 35, kLetGoFirst = 40;
@@ -153,7 +153,9 @@ bool InParty(void* entity) {
     return false;
 }
 
-// 近战角色，第三人称 / a melee character in third person
+// 近战角色，第三人称；影子世界的 Kazel、Nico 用的是 Tal、Buki 的数据
+// A melee character in third person. Kazel and Nico of the shadow world have the data of Tal and Buki.
+const char* const kMelee[] = {"PC_Tal", "PC_Buki", "PC_Kazel", "PC_Nico"};
 bool Fits(void* entity) {
     if (!entity || !At<void*>(entity, kNode) || !At<void*>(entity, kTurning) || !At<void*>(entity, kTargeter)) return false;
     void* arbiter = At<void*>(entity, kArbiter);
@@ -161,7 +163,7 @@ bool Fits(void* entity) {
     if (!arbiter || !view || (At<BYTE>(view, 0xa0) & 1)) return false;
     if ((At<DWORD>(arbiter, kStates) & (kStrafing | kDead)) || (At<BYTE>(arbiter, kWeapon) & 0xf0) == 0x20) return false;
     const char* name = Name(entity);
-    return !_stricmp(name, "PC_Tal") || !_stricmp(name, "PC_Buki");
+    return std::any_of(std::begin(kMelee), std::end(kMelee), [&](const char* n) { return !_stricmp(name, n); });
 }
 
 // 第一人称的角色，战斗中 / a character in first person, in combat
@@ -408,11 +410,11 @@ bool Keep(void* entity) {
     return true;
 }
 
-// 代替 0x4b9ab0 里对 0x4b95b0 的两处调用：锁定的目标还在距离以内吗。游戏数据里 Tal 和
-// Buki 的“Lockon auto break radius”是 0，照它判断每帧都会放开。
+// 代替 0x4b9ab0 里对 0x4b95b0 的两处调用：锁定的目标还在距离以内吗。游戏数据里近战
+// 角色的“Lockon auto break radius”是 0，照它判断每帧都会放开。
 // In place of the two calls of 0x4b95b0 in 0x4b9ab0: is the locked target still
-// near enough? In the game's data "Lockon auto break radius" is 0 for Tal and
-// Buki, so every lock would end in the next frame.
+// near enough? In the game's data "Lockon auto break radius" is 0 for the
+// melee characters, so every lock would end in the next frame.
 int(__stdcall* g_in_reach)(void* targeter, void* entity, float range, float angle);
 int __stdcall OnInReach(void* targeter, void* entity, float range, float angle) {
     if (g_lock.entity && At<void*>(targeter, kOwner) == g_lock.entity) range = (g_lock.first ? kLetGoFirst : kLetGo) + 5, angle = -1;  // Keep 决定何时放开 / Keep decides when to let go
@@ -1061,6 +1063,6 @@ extern "C" __declspec(dllexport) BOOL __cdecl SudekiFixModInit(const SudekiFixAp
     }
     AddOptions();
     api->add_frame_callback(&OnFrame, nullptr);
-    api->log("lock on 1.4: ready, %s, camera %d, first person %d, marker %d", g_enabled ? "on" : "off", g_follow, g_first, g_marker);
+    api->log("lock on 1.5: ready, %s, camera %d, first person %d, marker %d", g_enabled ? "on" : "off", g_follow, g_first, g_marker);
     return TRUE;
 }

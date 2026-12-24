@@ -320,7 +320,7 @@ int wmain(int argc, wchar_t** argv) {
 
     if (!alone) CHECK(LoadOther(L"combo_assist.dll") && LoadOther(L"companion_skills.dll"));
     if (last) CHECK(LoadOther(L"skill_aim.dll") && LoadOther(L"walk_speed.dll"));
-    CHECK(SudekiFixModInit(&api) && g_options == 4 && Logged("lock on 1.4: ready"));
+    CHECK(SudekiFixModInit(&api) && g_options == 4 && Logged("lock on 1.5: ready"));
     if (!alone && !last) CHECK(LoadOther(L"skill_aim.dll") && LoadOther(L"walk_speed.dll"));
     if (!alone) CHECK(Logged("skill aim 1.") && Logged(": ready, right stick") && !Logged("unexpected") && !Logged("OFF"));
 
@@ -615,16 +615,19 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(g_lock.walking && target() == a.entity);
 
     // Who and when
-    for (const char* name : {"PC_Ailish", "PC_Elco"}) {
+    for (const char* name : {"PC_Ailish", "PC_Elco", "PC_ALEXINE", "NPC_Other"}) {
         reset();
         hero.name.text = name;
         button(0x3c);
         CHECK(!g_lock.entity);
     }
-    hero.name.text = "PC_Buki";
-    reset();
-    button(0x3c);
-    CHECK(target() == a.entity);
+    for (const char* name : {"PC_KAZEL", "PC_NICO", "PC_Buki"}) {
+        reset();
+        hero.name.text = name;
+        button(0x3c);
+        run(1);
+        CHECK(target() == a.entity && off(a, hero.Facing()) < 1);
+    }
     combat(false), run(0.1f);
     CHECK(!g_lock.entity && !target());
     hero.name.text = "PC_Tal";
@@ -679,8 +682,8 @@ int wmain(int argc, wchar_t** argv) {
         reinterpret_cast<void(__thiscall*)(void*, int)>(Va(0x429330))(self_pad, mode);
         reinterpret_cast<void(__thiscall*)(void*, float)>(Va(0x429350))(self_pad, metres);
     };
-    for (const char* name : {"PC_Tal", "PC_Buki"}) {
-        const float metres = !strcmp(name, "PC_Tal") ? 2.0f : 3.0f;
+    for (const char* name : {"PC_Tal", "PC_Buki", "PC_KAZEL", "PC_NICO"}) {
+        const float metres = strcmp(name, "PC_Tal") && strcmp(name, "PC_KAZEL") ? 3.0f : 2.0f;
         hero.name.text = name;
         for (int fps : {30, 60, 144}) for (bool locked : {false, true}) for (int way = 0; way < 4; ++way) {
             dt = 1.0f / fps;
@@ -928,6 +931,17 @@ int wmain(int argc, wchar_t** argv) {
             }
         }
         g_first = 2;
+        // Everybody who fights in first person, also in the shadow world.
+        dt = 1.0f / 60;
+        for (const char* name : {"PC_ALEXINE", "PC_ELCO", "PC_AILISH"}) {
+            hero.name.text = name;
+            first_reset();
+            place(a, 25, 12, 3);
+            hold(true), first_run(2);
+            CHECK(target() == a.entity && std::fabs(yaw_off(a)) < 0.3f && std::fabs(pitch_off(a)) < 0.3f);
+            hold(false), first_frame();
+            CHECK(!g_lock.entity && !target());
+        }
         // A short press keeps the lock until the next press.
         for (int button_action : {0x3c, 0x3d}) {
             first_reset();

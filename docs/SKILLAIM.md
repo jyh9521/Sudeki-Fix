@@ -4,14 +4,52 @@
 
 ## 原版规则
 
-技能脚本在 `Data/SOLWORLDM.gex` 里。`StartConeTargetedSkill`、`StartLineTargetedSkill`、`StartCircleTargetedSkill` 和 `StartNonTargetedSkill` 都是先 `EnableSkillTargettingMode(true)`（0x429570），播放地面范围特效，循环等到 `ShouldSkillTargettingModeBeActive`（0x429610）为假，再收掉特效、放出技能。四个角色的全部技能脚本逐个核对的结果（按脚本编号；没列出的都用 `StartNonTargetedSkill` 或不等待）：
+技能脚本在 `Data/SOLWORLDM.gex` 里。`StartConeTargetedSkill`、`StartLineTargetedSkill`、`StartCircleTargetedSkill` 和 `StartNonTargetedSkill` 都是先 `EnableSkillTargettingMode(true)`（0x429570），播放地面范围特效，循环等到 `ShouldSkillTargettingModeBeActive`（0x429610）为假，再收掉特效、放出技能。全部可操作角色的技能脚本逐个核对的结果（按脚本编号；没列出的都用 `StartNonTargetedSkill` 或不等待）：
 
 | 角色 | 扇形 | 直线 | 圆形 | 直线选一个敌人 |
 |---|---|---|---|---|
-| Ailish | | 1 | 0、4 | |
-| Buki | 1 | 2 | | |
+| Ailish、Alexine | | 1 | 0、4 | |
+| Buki、Nico | 1 | 2 | | |
 | Elco | 0、2 | 1 | | 5 |
-| Tal | 3 | 2 | 5 | 4 |
+| Tal、Kazel | 3 | 2 | 5 | 4 |
+
+### 可操作的角色
+
+- 脚本里 `SpawnPC` 和加入队伍只用到七个角色：Tal、Ailish、Buki、Elco，和影子世界的 Kazel、Alexine、Nico。
+- `PC_KAZEL`、`PC_NICO`、`PC_ALEXINE` 的角色数据（`SOLData.baf` 的 .sol）与 `PC_TAL`、`PC_BUKI`、`PC_AILISH` 比较：组件、技能的名称和 SP 消耗、锁定距离相同，攻击范围也引用同一个 .area 文件；不同的是外观、名字、等级、脚本名，Alexine 的武器也比 Ailish 少。
+- `PC_Kazel0__Skill` 到 `PC_Kazel5__Skill` 只有一次调用，转到同号的 `PC_Tal…__Skill`；Nico 转到 Buki，Alexine 转到 Ailish。所以类型、编号、范围和等待方式都一样。调用在同一个脚本线程里进行（0x5c4970 只压入返回位置）。
+- 程序和数据里还有 `PC_CAFU`，数据接近 Elco，但没有找到让玩家控制他的脚本；他的六个技能直接用 AI 的目标，没有范围也不等待。`PC_MERGED_…`、`PC_TALOS` 等名字没有对应的角色数据。
+
+### 每个技能怎么放
+
+全部技能在原版里都是自动释放：有范围的等约两秒，没有范围的播完动作就生效。
+
+| 角色 | 编号 | 技能 | 类型 | 目标 |
+|---|---|---|---|---|
+| Tal、Kazel | 0 | Iron Warrior | 增益 | 全队防护 |
+| | 1 | Blade Dance | 旋转攻击 | 左摇杆移动角色，打碰到的敌人 |
+| | 2 | Blade Spark | 直线 | 线上的敌人 |
+| | 3 | Shin Splitter | 扇形 | 面前的敌人 |
+| | 4 | Geyser Charge | 单体 | 直线标记的一个敌人 |
+| | 5 | Will of the Sword | 圆形 | 身边的敌人 |
+| Buki、Nico | 0 | Storm Kick | 旋转攻击 | 左摇杆移动角色，打碰到的敌人 |
+| | 1 | Clawed Frenzy | 扇形 | 面前的敌人 |
+| | 2 | Dragonfire | 直线 | 线上的敌人 |
+| | 3 | Spirit Wind | 增益 | 全队持续恢复 |
+| | 4 | Path of the Warrior | 特殊 | 减慢时间 |
+| | 5 | Asilas the Wolf | 召唤 | 召唤狼灵 |
+| Ailish、Alexine | 0 | Celestial Circle | 圆形 | 身边的敌人 |
+| | 1 | Blaze Ball | 直线 | 沿直线飞出的弹 |
+| | 2 | Shadow Nexus | 治疗 | 救起倒下的队友并治疗全队 |
+| | 3 | Gaze of the Wind | 增益 | 全队加速 |
+| | 4 | Permaforce | 圆形 | 身边的敌人 |
+| | 5 | Witch's Kiss | 治疗 | 全队 |
+| Elco | 0 | Cybernetica | 扇形 | 面前的敌人 |
+| | 1 | Plasmatica | 直线 | 沿直线飞出的弹 |
+| | 2 | Toxic Cloud | 扇形 | 面前的敌人 |
+| | 3 | Nano-Enhancement | 增益 | 全队攻击提升 |
+| | 4 | Tesla Shield | 增益 | 全队解除异常并加多种增益 |
+| | 5 | Trick Shot | 单体 | 直线标记的一个敌人 |
 
 圆形技能的攻击范围在 `PC_AILISH.area`、`PC_TAL.area` 里（Celestial Circle、Permaforce、StrengthOfSword），都是球形，偏移为 0，以角色为中心，与朝向无关。朝向不影响，但位置影响能打到几个敌人。
 
@@ -36,7 +74,7 @@ Tal 1（剑刃之舞）和 Buki 0 放出后由脚本用 `SetMovementMode(1)`（0
 
 ## 模组做的事
 
-源码 [mods/SkillAim](../mods/SkillAim/)，是 SudekiFix 插件（需要 0.10.1 以上）。在上表的全部技能等待时起作用。1.4 去掉过圆形技能，玩家反馈需要自己找位置再放，1.5 恢复；Tal 4 和 Elco 5 到 1.4 为止一直漏掉，1.5 加入。
+源码 [mods/SkillAim](../mods/SkillAim/)，是 SudekiFix 插件（需要 0.10.1 以上）。在上表的全部技能等待时起作用。1.4 去掉过圆形技能，玩家反馈需要自己找位置再放，1.5 恢复；Tal 4 和 Elco 5 到 1.4 为止一直漏掉，1.5 加入。1.5 及以前按角色名只认四个角色，影子世界的三个角色完全没有效果，1.6 加入。
 
 | 设置 | 作用 |
 |---|---|

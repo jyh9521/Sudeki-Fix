@@ -11,16 +11,18 @@ Damage and cost stay the same. Every skill that shows an area and waits is cover
 
 | Character | Aimed and released by you | Left alone (no area) |
 |---|---|---|
-| Tal | 2, 3, 4 (Geyser Charge), 5 (Will of the Sword, circle) | 0, 1 (Blade Dance) |
-| Buki | 1, 2 | 0, 3, 4, 5 |
-| Ailish | 0 (circle), 1, 4 (circle) | 2, 3, 5 |
+| Tal, Kazel | 2, 3, 4 (Geyser Charge), 5 (Will of the Sword, circle) | 0, 1 (Blade Dance) |
+| Buki, Nico | 1, 2 | 0, 3, 4, 5 |
+| Ailish, Alexine | 0 (circle), 1, 4 (circle) | 2, 3, 5 |
 | Elco | 0, 1, 2, 5 | 3, 4 |
 
-A circle is centred on the character, so turning makes no difference: walk to a good place with the left stick and release it there. Tal's 4 and Elco's 5 hit a single enemy: point the line at it and press an attack button once it is marked. The last marked enemy stays the target when the line moves off it; with no enemy marked the skill hits nothing, as in the original.
+In the shadow world, the skills of Kazel, Nico and Alexine are exactly those of Tal, Buki and Ailish and work the same way.
+
+A circle is centred on the character, so turning makes no difference: walk to a good place with the left stick and release it there. The 4 of Tal and Kazel and Elco's 5 hit a single enemy: point the line at it and press an attack button once it is marked. The last marked enemy stays the target when the line moves off it; with no enemy marked the skill hits nothing, as in the original.
 
 ## Installation
 
-Requires the English GOG version of Sudeki and SudekiFix 0.10.1 or later (not the test versions 0.14.0 and 0.14.1; update those to 0.14.2 first). Extract `SkillAim-1.5.zip` into the game folder, next to `SUDEKI.exe`.
+Requires the English GOG version of Sudeki and SudekiFix 0.10.1 or later (not the test versions 0.14.0 and 0.14.1; update those to 0.14.2 first). Extract `SkillAim-1.6.zip` into the game folder, next to `SUDEKI.exe`.
 
 To uninstall, delete the folder `SudekiFix\mods\SkillAim`.
 
@@ -41,6 +43,6 @@ The settings are independent and take effect at once. `mod.ini` also holds the l
 
 ## Status
 
-Version 1.5 lets you place and release every skill that shows an area: it adds Geyser Charge (Tal 4) and Elco 5, missed until now, and brings back the circles that 1.4 left out; 1.4 lowered the default aiming speed from 100 to 50; 1.3 added the aiming speed (the camera and first-person speeds of SudekiFix itself do not affect skills); 1.2 fixed the target area vanishing after about 3 seconds of waiting; 1.1 fixed the whole mod staying off when Combo Assist was installed too. Players' videos confirm that turning on the spot with the right stick works and that the target area stays. Version 1.5 has passed offline tests that run the game's own code. It has not been confirmed in actual play and is not released yet. Please report problems under [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) and attach `SudekiFix\SudekiFix.log`: its lines with `skill aim` say whether the mod is on, and which stick values and release each skill got.
+Version 1.6 adds Kazel, Nico and Alexine of the shadow world, where only Tal, Buki, Ailish and Elco were known before; 1.5 lets you place and release every skill that shows an area: it adds Geyser Charge (Tal 4) and Elco 5, missed until now, and brings back the circles that 1.4 left out; 1.4 lowered the default aiming speed from 100 to 50; 1.3 added the aiming speed (the camera and first-person speeds of SudekiFix itself do not affect skills); 1.2 fixed the target area vanishing after about 3 seconds of waiting; 1.1 fixed the whole mod staying off when Combo Assist was installed too. Players' videos confirm that turning on the spot with the right stick works and that the target area stays. Version 1.6 has passed offline tests that run the game's own code. It has not been confirmed in actual play and is not released yet. Please report problems under [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) and attach `SudekiFix\SudekiFix.log`: its lines with `skill aim` say whether the mod is on, and which stick values and release each skill got.
 
 The technical background is in [docs/SKILLAIM.md](../../docs/SKILLAIM.md) (in Chinese).

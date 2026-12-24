@@ -283,7 +283,7 @@ int wmain(int argc, wchar_t** argv) {
 
     if (!alone) CHECK(LoadOther(L"combo_assist.dll"));
     if (last) CHECK(LoadOther(L"lock_on.dll") && LoadOther(L"skill_aim.dll") && LoadOther(L"walk_speed.dll"));
-    CHECK(SudekiFixModInit(&api) && g_options == 1 && Logged("companion skills 1.2: ready"));
+    CHECK(SudekiFixModInit(&api) && g_options == 1 && Logged("companion skills 1.3: ready"));
     if (!alone && !last) CHECK(LoadOther(L"lock_on.dll") && LoadOther(L"skill_aim.dll") && LoadOther(L"walk_speed.dll"));
     if (!alone) CHECK(Logged("skill aim 1.") && Logged("lock on 1.") && Logged(": ready, level") && !Logged("unexpected") && !Logged("OFF"));
 
@@ -472,6 +472,35 @@ int wmain(int argc, wchar_t** argv) {
     fresh(), only(&buki), run(10);
     CHECK(g_used.empty());
     for (int i = 1; i < 4; ++i) At<float>(all[i]->stats, 0x40) = 0;
+
+    // The party of the shadow world: Kazel, Alexine and Nico do what Tal, Ailish and Buki do.
+    {
+        const Skill* light[] = {SkillsOf(tal.entity), SkillsOf(ailish.entity), SkillsOf(buki.entity)};
+        Being* const party[] = {&tal, &ailish, &buki};
+        const char* const shadow[] = {"PC_KAZEL", "PC_ALEXINE", "PC_NICO"};
+        const char* names[3];
+        for (int i = 0; i < 3; ++i) names[i] = party[i]->name.text, party[i]->name.text = shadow[i];
+        for (int i = 0; i < 3; ++i) CHECK(light[i] && SkillsOf(party[i]->entity) == light[i]);
+        for (Being* who : {&ailish, &buki, &tal}) {
+            At<void*>(g_pad, 0x248) = who == &tal ? elco.entity : tal.entity;
+            fresh(), only(who), g_log.clear(), run(12);
+            CHECK(!g_used.empty() && Logged((std::string("companion skills: ") + who->name.text + " uses skill").c_str()));
+        }
+        At<void*>(g_pad, 0x248) = tal.entity;
+        fresh(), only(&ailish);
+        ailish.Sp() = 40, buki.Hp() = 30, run(3);
+        CHECK(g_used == std::vector<int>{5});
+        fresh(), only(&ailish);
+        At<unsigned>(buki.arbiter, kFlags) |= kConcussed, run(3);
+        CHECK(g_used == std::vector<int>{2});
+        fresh(), g_log.clear(), run(20);
+        CHECK(tal.Sp() == 100 && !Logged("PC_KAZEL uses") && together == 1);
+        for (int i = 0; i < 3; ++i) party[i]->name.text = names[i];
+        elco.name.text = "PC_Somebody";
+        CHECK(!SkillsOf(elco.entity));
+        elco.name.text = "PC_Elco";
+        fresh(), run(3);
+    }
 
     // Conservative: fewer skills, at least 40 of 100 SP stay.
     auto spent = [&](int level) {
