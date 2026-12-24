@@ -213,6 +213,8 @@ static int __fastcall Original(void* thread) {
     if (At<int>(thread, kItems) > 1) g_top = At<DWORD*>(thread, kTop)[1];
     return 7;
 }
+static DWORD g_answer;
+static int __fastcall Answer(void* thread) { *At<DWORD*>(thread, kTop) = g_answer; return 0; }  // a function of the game that was asked something
 static int g_deleted;
 static void* __fastcall Delete(void* self, void*, int) { ++g_deleted; return self; }
 static void __fastcall Destroy(void*) {}
@@ -281,7 +283,7 @@ int wmain(int argc, wchar_t** argv) {
 
     if (!alone) CHECK(LoadOther(L"combo_assist.dll"));
     if (last) CHECK(LoadOther(L"lock_on.dll") && LoadOther(L"skill_aim.dll") && LoadOther(L"walk_speed.dll"));
-    CHECK(SudekiFixModInit(&api) && g_options == 1 && Logged("companion skills 1.1: ready"));
+    CHECK(SudekiFixModInit(&api) && g_options == 1 && Logged("companion skills 1.2: ready"));
     if (!alone && !last) CHECK(LoadOther(L"lock_on.dll") && LoadOther(L"skill_aim.dll") && LoadOther(L"walk_speed.dll"));
     if (!alone) CHECK(Logged("skill aim 1.") && Logged("lock on 1.") && Logged(": ready, level") && !Logged("unexpected") && !Logged("OFF"));
 
@@ -511,7 +513,7 @@ int wmain(int argc, wchar_t** argv) {
     fresh(), only(&buki);
     cast = 1000, run(40);
     CHECK(g_stopped >= 1 && g_unlocked == g_stopped && g_ended == g_stopped && !buki.Busy() && buki.Overrides() == 0 && buki.thread[1] == 1);
-    CHECK(Logged("did not end, stopped"));
+    CHECK(Logged("did not end, stopped") && Logged("waiting for nothing"));
     cast = 2;
 
     // ------------------------------------------------------------ switching characters
@@ -649,6 +651,76 @@ int wmain(int argc, wchar_t** argv) {
     }
     elco.thread[0] = 0, run(1);
     CHECK(quiet());
+
+    // Waits that never end: the script gets the answer after a while and goes on.
+    {
+        g_call = g_method = reinterpret_cast<Op>(&Answer);
+        BYTE blend[0x20] = {};
+        At<void*>(elco.model, kBlend) = blend;
+        cast = 1000;
+        Script s({1, 2});
+        // seconds until the answer is the one the script waits for; each frame asks once
+        auto ask = [&](unsigned slot, const char* name, DWORD answer, DWORD done, int lock) {
+            elco.model[kLockState] = static_cast<BYTE>(lock);
+            for (int i = 0; i < 15 * 60; ++i) {
+                g_answer = answer;
+                CHECK(s.Run(slot, name) == 0 && s.Items() == 2);
+                if (*At<DWORD*>(s.thread, kTop) == done) return i / 60.0f;
+                CHECK(*At<DWORD*>(s.thread, kTop) == answer);
+                frame();
+            }
+            return 1000.0f;
+        };
+        auto near_to = [](float is, float expected) { return std::fabs(is - expected) < 0.1f; };
+        auto begin = [&] {
+            fresh(), only(&elco);
+            for (int i = 0; i < 600 && !elco.Busy(); ++i) frame();
+            elco.thread[0] = reinterpret_cast<int>(s.thread);
+            g_log.clear();
+            return elco.Busy();
+        };
+        const struct { unsigned slot; const char* name; DWORD done; int lock; float limit; } waits[] = {
+            {0x723fa0, "AiCompletedGoal|P", 1, 0, 3},     {0x723fa4, "TsaIsLocked", 1, 1, 3}, {0x723fa4, "HasArbEventOccured|NN", 1, 2, 2},
+            {0x723fa4, "HasArbEventOccured|NN", 1, 3, 8}, {0x723fa4, "TSAIsPlaying", 0, 3, 8}, {0x723fa4, "TsaIsActive", 0, 4, 3},
+        };
+        for (const auto& w : waits) {
+            CHECK(begin() && near_to(ask(w.slot, w.name, !w.done, w.done, w.lock), w.limit));
+            CHECK(Logged("PC_Elco: a wait of the skill did not end") && Logged("lock ") && !g_stopped);
+            CHECK(near_to(ask(0x723fa4, "TsaIsLocked", 0, 1, 1), 1));  // the next ones are given less time
+            elco.thread[0] = 0, run(1);
+            CHECK(quiet() && !g_stopped);
+        }
+        // Answers in time stay as they are, and each wait starts from zero.
+        CHECK(begin());
+        for (int round = 0; round < 4; ++round) {
+            elco.model[kLockState] = 3;
+            for (int i = 0; i < 2 * 60; ++i) { g_answer = 0, s.Run(0x723fa4, "HasArbEventOccured|NN"); CHECK(*At<DWORD*>(s.thread, kTop) == 0); frame(); }
+            g_answer = 1, s.Run(0x723fa4, "HasArbEventOccured|NN");
+            for (int i = 0; i < 2 * 60; ++i) { g_answer = 0, s.Run(0x723fa4, "TsaIsLocked"); CHECK(*At<DWORD*>(s.thread, kTop) == 0); frame(); }
+            g_answer = 1, s.Run(0x723fa4, "TsaIsLocked");
+        }
+        CHECK(!Logged("did not end") && elco.Busy());
+        // Slow game time: the limits go by the clock. While the game is paused they stand still.
+        elco.thread[0] = 0, run(1);
+        CHECK(begin());
+        Mate* slow = nullptr;
+        for (Mate& m : g_mates) if (m.skill == elco.skill) slow = &m;
+        static BYTE speed[0x40];
+        *static_cast<void**>(Va(0x808da0)) = speed;
+        auto late = [&](int frames) { for (int i = 0; i < frames; ++i) slow->clock -= 100, frame(); };
+        g_answer = 0, s.Run(0x723fa4, "TsaIsLocked");
+        speed[0x28] = 1, late(100), g_answer = 0, s.Run(0x723fa4, "TsaIsLocked");
+        CHECK(*At<DWORD*>(s.thread, kTop) == 0 && slow->waited == 0);
+        speed[0x28] = 0, late(31), g_answer = 0, s.Run(0x723fa4, "TsaIsLocked");
+        CHECK(*At<DWORD*>(s.thread, kTop) == 1);
+        *static_cast<void**>(Va(0x808da0)) = nullptr;
+        // Scripts of the player are not answered for.
+        Script other({1, 2});
+        for (int i = 0; i < 10 * 60; ++i) { g_answer = 0, other.Run(0x723fa4, "TsaIsLocked"); CHECK(*At<DWORD*>(other.thread, kTop) == 0); frame(); }
+        elco.thread[0] = 0, run(1);
+        CHECK(quiet());
+        cast = 2;
+    }
 
     // The game clears its weak references when a character goes away; so are these linked.
     CHECK(At<void*>(a.entity, 4) != nullptr);

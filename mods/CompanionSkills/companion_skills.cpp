@@ -110,6 +110,10 @@ struct Mate {
     Handle who;        // 角色 / the character
     int extra;         // 技能脚本自己加的停用次数 / overrides the script itself has added
     float led;         // 放技能时成为玩家的角色多久了 / how long it has been the player's while casting
+    ULONGLONG clock;   // 上次更新的时刻（毫秒）/ when it was last updated, in ms
+    const struct Wait* waiting;  // 脚本正在等什么 / what the script is waiting for
+    float waited, still;         // 等了多久；其中动画没在播的时间 / for how long, and how long no animation has played
+    bool hurry;        // 这次技能已经等不到过一次 / a wait of this skill has already failed
 } g_mates[4];
 unsigned g_updates;    // 只在游戏运行时增加 / only counts while the game runs
 float g_gap;           // 全队共用的间隔 / shared by all companions
@@ -346,6 +350,7 @@ void Forget(Mate& mate) {
     mate.phase = kIdle;
     mate.time = mate.led = 0;
     mate.extra = 0;
+    mate.waiting = nullptr, mate.hurry = false;
 }
 // 停用自动控制的次数一定要还回去：切到次数不为 0 的角色时，游戏会停掉手柄（0x4ef700）。
 // The override always has to be given back: when the player switches to a
@@ -379,12 +384,65 @@ bool Use(Mate& mate, void* self) {
     return true;
 }
 
+// 技能脚本反复询问、直到得到 done 才往下走的几件事。原版不设期限：动画被打断或没播出来，
+// 脚本就永远等下去。超过 limit 秒就替它回答，后面的效果和收尾照常执行。
+// What the scripts ask over and over until the answer is `done`. The original
+// has no limit: when the animation is interrupted or never plays, the script
+// waits forever. After `limit` seconds it gets that answer, so that the effect
+// of the skill and its clean-up still take place.
+struct Wait { const char* name; DWORD done; float limit; const char* text; unsigned hash; } g_waits[] = {
+    {"AiCompletedGoal|P", 1, 3, "turning to the target"},
+    {"TsaIsLocked", 1, 3, "the animation lock"},
+    {"HasArbEventOccured|NN", 1, 8, "the event of the animation"},
+    {"TsaIsPlaying", 0, 8, "the end of the animation"},
+    {"TsaIsActive", 0, 3, "the animation unlock"},
+};
+const float kStill = 2;  // 等事件时动画没在播 / no animation while waiting for its event
+enum { kGoalState = 0x130, kLockState = 0x131, kBlend = 0xf8, kPlaying = 3 };  // CNewGameModelAnimation
+
+void LogModel(Mate& mate, void* self) {
+    void* model = At<void*>(self, kModel);
+    const BYTE* blend = model ? At<const BYTE*>(model, kBlend) : nullptr;
+    g_api->log("companion skills:   waiting for %s, %.1f s (%.1f s without animation), %.1f s into the skill; lock %d, wanted %02X, playing %02X -> %02X, flags %02X, state %08X",
+               mate.waiting ? mate.waiting->text : "nothing", mate.waited, mate.still, mate.time, model ? At<BYTE>(model, kLockState) : -1, model ? At<BYTE>(model, kGoalState) : 0,
+               blend ? blend[2] : 0, blend ? blend[10] : 0, blend ? blend[3] : 0, At<unsigned>(At<void*>(self, kArbiter), kFlags));
+}
+
+// 脚本刚问完一次，答案在栈顶 / the script has just asked; the answer is on top of its stack
+void Answered(Mate& mate, unsigned name, DWORD& answer) {
+    const Wait* wait = nullptr;
+    for (const Wait& w : g_waits) if (w.hash == name) wait = &w;
+    if (!wait) return;
+    if ((answer & 0xff) == wait->done) { mate.waiting = nullptr; return; }
+    if (mate.waiting != wait) mate.waiting = wait, mate.waited = mate.still = 0;
+    const bool event = wait->done && wait->limit == 8;
+    if (mate.waited < (mate.hurry ? 1 : wait->limit) && !(event && mate.still >= kStill)) return;
+    g_api->log("companion skills: %s: a wait of the skill did not end, going on", NameOf(mate.who.entity));
+    LogModel(mate, mate.who.entity);
+    answer = wait->done;
+    mate.waiting = nullptr, mate.hurry = true;
+}
+
+// 离上次更新的实际秒数；游戏时间可能走得慢，期限不能只靠它。暂停时不算。
+// Real seconds since the last update: the game's time can run slower, so the
+// limits do not depend on it alone. Pauses do not count.
+float Elapsed(Mate& mate, float seconds) {
+    const ULONGLONG now = GetTickCount64(), before = mate.clock;
+    void* speed = Global(0x808da0);
+    mate.clock = now;
+    if (speed && At<BYTE>(speed, 0x28)) return 0;
+    return std::max(seconds, std::min((now - before) / 1000.0f, 0.25f));
+}
+
 void Think(Mate& mate, void* self, float seconds) {
     void* unit = At<void*>(self, kUnit);
     mate.time += seconds;
     mate.healed += seconds;
     mate.wait = std::max(mate.wait - seconds, 0.0f);
     if (mate.phase == kCasting) {
+        void* model = At<void*>(self, kModel);
+        mate.waited += seconds;
+        mate.still = model && At<BYTE>(model, kLockState) == kPlaying ? 0 : mate.still + seconds;
         // 切换键会跳过正在放技能的队友（见 Switch），但前一个角色倒下时游戏仍可能换到它，
         // 这时手柄要等技能结束才恢复。
         // The switch buttons pass over a companion that is using a skill (see
@@ -397,11 +455,12 @@ void Think(Mate& mate, void* self, float seconds) {
         // 正常的技能不超过十几秒；脚本卡住时中止 / no skill takes this long: the script is stuck
         if (mate.time < 20 && mate.led < 8) return;
         g_api->log("companion skills: %s: the skill did not end, stopped", NameOf(self));
+        LogModel(mate, self);
         if (mate.thread) {
             ++At<int>(mate.thread, 4);  // 0x425f40 用掉一个引用 / 0x425f40 uses up one reference
             Fn<void(__thiscall*)(void*, void*)>(0x425f40)(Global(0x808d9c), mate.thread);
         }
-        if (void* model = At<void*>(self, kModel)) Fn<BYTE(__thiscall*)(void*)>(0x40f290)(model);
+        if (model) Fn<BYTE(__thiscall*)(void*)>(0x40f290)(model);
         mate.time = mate.led = 0;
         return;
     }
@@ -469,6 +528,7 @@ void __fastcall OnSkillUpdate(void* self, void*, void* state) {
     }
     if (!mate) return g_skill_update(self, state);
     mate->seen = g_updates;
+    const float real = Elapsed(*mate, std::clamp(At<float>(state, 0xc), 0.0f, 0.1f));
     const float seconds = std::clamp(At<float>(state, 0xc), 0.0f, 0.1f);
     if (entity == Lead() || !Lead()) g_gap = std::max(g_gap - seconds, 0.0f);
 
@@ -482,7 +542,7 @@ void __fastcall OnSkillUpdate(void* self, void*, void* state) {
             g_skill_update(self, state);
             if (ready) keep.End();
             if (!At<BYTE>(skill, kInUse)) return Leave(*mate, entity, kRules[g_level ? g_level : kActive].cooldown);
-            return Think(*mate, entity, seconds);
+            return Think(*mate, entity, real);
         }
     }
     g_skill_update(self, state);
@@ -645,19 +705,22 @@ using Op = int(__thiscall*)(void*);
 Op g_call, g_method, g_start;
 
 // 执行一步，并记下脚本让施放者停用了几次自动控制 / one step; counts the overrides the script puts on its caster
-int Run(Op op, void* thread) {
+// name：调用的函数，用来发现等不到的事 / name: what is called, to notice waits that never end
+int Run(Op op, void* thread, unsigned name) {
     Mate* mate = CasterOf(thread);
     void* unit = mate && mate->who.entity ? At<void*>(mate->who.entity, kUnit) : nullptr;
     if (!unit) return op(thread);
     const int before = At<short>(unit, kOverrides);
     const int result = op(thread);
-    if (mate->phase == kCasting && mate->who.entity) mate->extra += At<short>(unit, kOverrides) - before;
+    if (mate->phase != kCasting || !mate->who.entity) return result;
+    mate->extra += At<short>(unit, kOverrides) - before;
+    if (!result && name && At<int>(thread, kItems) > 0) Answered(*mate, name, *At<DWORD*>(thread, kTop));
     return result;
 }
 
 int __fastcall OnCall(void* thread) {
-    if (Ours(thread)) {
-        const unsigned name = NameAt(thread);
+    const unsigned name = Ours(thread) ? NameAt(thread) : 0;
+    if (name) {
         if (Skip(thread, name, false)) return 0;
         // 没有播放过的特效（-1）/ the effect that was not played (-1)
         if (name == g_release && At<float>(At<void*>(thread, kTop), 0) == -1) {
@@ -667,7 +730,7 @@ int __fastcall OnCall(void* thread) {
             return 0;
         }
     }
-    return Run(g_call, thread);
+    return Run(g_call, thread, name);
 }
 
 int __fastcall OnMethod(void* thread) {
@@ -688,7 +751,7 @@ int __fastcall OnMethod(void* thread) {
             return result;
         }
     }
-    return Run(g_method, thread);
+    return Run(g_method, thread, name);
 }
 
 // 另开一个脚本线程：名字、参数个数 / starts another script: its name, the number of arguments
@@ -762,12 +825,17 @@ bool Install() {
     ok &= Expect(At<void*>(Va(0x4b9e00), 2) == Va(0x7c3b44), 0x4b9e00);
     ok &= Is(0x425f40, {0x8b, 0x44, 0x24, 0x04, 0x57});                    // 中止脚本 / stop a script
     ok &= Is(0x40f290, {0x8b, 0xc1, 0x51, 0x6a, 0x02});
+    ok &= Is(0x43aef0, {0x8a, 0x81, 0x31, 0x01, 0, 0});                    // 动画锁的状态 / state of the animation lock
+    ok &= Is(0x40f2d0, {0x33, 0xc0, 0x80, 0xb9, 0x31, 0x01, 0, 0, 0x03});
+    ok &= Is(0x4e23eb, {0x8b, 0x96, 0xf8, 0, 0, 0, 0x8a, 0x86, 0x30, 0x01, 0, 0, 0x38, 0x42, 0x02});
+    ok &= Is(0x427480, {0x8a, 0x41, 0x28, 0xc3});                          // 暂停 / paused
     ok &= Is(0x5c6390, {0x57, 0x8b, 0xf8, 0x85, 0xff});                    // 脚本的栈 / the stack of a script
     ok &= Is(0x5c45b0, {0xff, 0x49, 0x28, 0x83, 0x41, 0x20, 0x04});
     ok &= Is(0x401680, {0x80, 0x3a, 0x00, 0x56, 0xbe, 0xc5, 0x9d, 0x1c, 0x81});  // 名字的散列 / hash of a name
     if (!ok) return false;
 
     for (Skipped& s : g_skipped) s.hash = Hash(s.name);
+    for (Wait& w : g_waits) w.hash = Hash(w.name);
     g_lock = Hash("TsaLock|B"), g_tagged = Hash("GetSkillTargettingModeTarget"), g_release = Hash("ReleaseSfx|N");
     for (const auto& h : hooks) *h.old = Va(h.code);
     for (int i = 0; i < 5; ++i) {
@@ -831,6 +899,6 @@ extern "C" __declspec(dllexport) BOOL __cdecl SudekiFixModInit(const SudekiFixAp
         return FALSE;
     }
     AddOptions();
-    api->log("companion skills 1.1: ready, level %d", g_level);
+    api->log("companion skills 1.2: ready, level %d", g_level);
     return TRUE;
 }

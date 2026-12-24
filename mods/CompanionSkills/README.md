@@ -14,7 +14,7 @@
 
 ## 安装
 
-需要 GOG 英文版《Sudeki》和 SudekiFix 0.10.1 以上。把 `CompanionSkills-1.1.zip` 解压到游戏目录（与 `SUDEKI.exe` 同级）。可以与连招辅助、技能瞄准、锁定敌人、移动速度一起使用。
+需要 GOG 英文版《Sudeki》和 SudekiFix 0.10.1 以上。把 `CompanionSkills-1.2.zip` 解压到游戏目录（与 `SUDEKI.exe` 同级）。可以与连招辅助、技能瞄准、锁定敌人、移动速度一起使用。
 
 卸载：删除 `SudekiFix\mods\CompanionSkills` 文件夹。
 
@@ -42,10 +42,11 @@ OPTIONS → Sudeki-Fix Options → Mod Options 里的“队友使用技能”（
 
 ## 状态
 
-测试中，尚未发布。1.1 通过了离线检查，还没有经过游戏内验收。遇到问题请到 [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) 反馈，并附上 `SudekiFix\SudekiFix.log`：里面以 `companion skills` 开头的行写明模组是否启用，以及每次是谁、放了哪个技能、用了多少 SP。
+测试中，尚未发布。1.2 通过了离线检查，还没有经过游戏内验收。遇到问题请到 [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) 反馈，并附上 `SudekiFix\SudekiFix.log`：里面以 `companion skills` 开头的行写明模组是否启用，以及每次是谁、放了哪个技能、用了多少 SP。
 
 ## 更新记录
 
+- 1.2：修复队友（多见于艾尔科）的技能有时几十秒都不结束的问题。现在技能的动作没有正常播完时，效果照样生效，几秒内结束。
 - 1.1：修复队友放技能时切换角色后不能操作的问题。
 - 1.0：第一个测试版。
 
