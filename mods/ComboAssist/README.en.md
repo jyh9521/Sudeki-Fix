@@ -20,6 +20,6 @@ All three changes can be adjusted separately in the game under OPTIONS → Sudek
 
 ## Status
 
-Version 1.0 has passed offline tests that run the game's own combo code. How it feels in actual play has not been confirmed yet. Please report problems under [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) and attach `SudekiFix\SudekiFix.log`.
+Version 1.0 has passed offline tests that run the game's own combo code. The game has been played to the end with all official mods installed; not every case has been checked one by one. Please report problems under [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) and attach `SudekiFix\SudekiFix.log`.
 
 The technical background is in [docs/COMBOS.md](../../docs/COMBOS.md) (in Chinese).

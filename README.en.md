@@ -4,6 +4,10 @@
 
 A modernization patch for the GOG version of *Sudeki* (the 2005 PC release). It is a `dinput8.dll` proxy that never modifies the game's original files. Delete it and you have the original game back.
 
+**Download:** [latest version](https://github.com/jyh9521/Sudeki-Fix/releases/latest). The official mods are in the [table below](#official-mods).
+
+**Status:** the game has been played to the end with 0.15.1, all official mods and the Simplified Chinese translation. The features have not each been checked in actual play. Please report problems under [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) and attach `SudekiFix\SudekiFix.log`. Copy it before you start the game again, because a new start overwrites it.
+
 ## Features
 
 | Feature | Details |
@@ -14,10 +18,10 @@ A modernization patch for the GOG version of *Sudeki* (the 2005 PC release). It 
 | Anisotropic filtering | Up to 16×, limited to what the graphics card supports |
 | VSync and frame rate limit | VSync can be switched on the settings page. The frame rate limit can be 30 to 240 or off; the default is 60 |
 | Camera fix for high frame rates | The original camera follows more slowly as the frame rate rises, so above 60 fps it lags behind and gets stuck in walls and floors. The patch makes it follow at its 60 fps speed at any frame rate |
-| Camera collision | The original camera only steers slowly around obstacles and often sinks into the ground or rocks on slopes and near cliffs. The patch uses the game's own collision check to keep the visible camera in front of walls and floors, then eases it back. On by default; it can be turned off on the settings page. New in 0.11.0 and not yet confirmed in actual play |
-| Looking up and down | In the original, moving the right stick up and down or the mouse forwards and back only moves the camera nearer and farther. By default it now tilts the view, from slightly below the character to almost overhead. Right stick up and mouse forwards look up; Invert 3rd Person Up/Down on the settings page turns that round, independently of the game's own option, which is for first person. The button that resets the camera restores the original height, and it works together with camera collision. Only the third-person follow cameras change; first person and fixed cameras stay as they are. Use the camera distance setting below for the distance. The settings page can also turn it off, which brings the original zoom back, and set separate speeds for up/down and left/right (10% to 500%). New in 0.13.0, the left/right speed in 0.15.0; not yet confirmed in actual play |
-| First-person aiming | The speed of the right stick in first person, also when aiming a gun in combat, can be set from 10% to 300%, separately for left/right and up/down. 1st Person Smooth Aim makes small movements of the stick or mouse move the crosshair finely and evenly: the original drops the vertical part of a slanted movement and lets the vertical speed grow with the square of the stick, so the crosshair jumps. Smooth aiming is off and the speeds are 100% by default, as in the original. The speeds are for controllers; for a mouse, use the game's own Mouse Sensitivity. That option also applies to controllers, and the two multiply. The original also turns by a fixed angle per frame when aiming in combat, more than twice as fast at 144 frames per second as at 60; the patch keeps controllers at the speed of 60. New in 0.15.0 and not yet confirmed in actual play |
-| Falling out of the level | Characters that climb walls, such as Buki and Nico, can sink into the ground when getting on or off a wall and then fall forever, with a black screen and only the minimap left. The patch puts a character that has sunk back on the ground when it gets off. If it still falls out of the level, it returns to where the climb ended or began. A fall out of the level without climbing goes back to the last firm ground. On by default; `FallRecovery=0` in `SudekiFix.ini` turns it off. New in 0.15.1 and not yet confirmed in actual play |
+| Camera collision | The original camera only steers slowly around obstacles and often sinks into the ground or rocks on slopes and near cliffs. The patch uses the game's own collision check to keep the visible camera in front of walls and floors, then eases it back. On by default; it can be turned off on the settings page. New in 0.11.0 |
+| Looking up and down | In the original, moving the right stick up and down or the mouse forwards and back only moves the camera nearer and farther. By default it now tilts the view, from slightly below the character to almost overhead. Right stick up and mouse forwards look up; Invert 3rd Person Up/Down on the settings page turns that round, independently of the game's own option, which is for first person. The button that resets the camera restores the original height, and it works together with camera collision. Only the third-person follow cameras change; first person and fixed cameras stay as they are. Use the camera distance setting below for the distance. The settings page can also turn it off, which brings the original zoom back, and set separate speeds for up/down and left/right (10% to 500%). New in 0.13.0, the left/right speed in 0.15.0 |
+| First-person aiming | The speed of the right stick in first person, also when aiming a gun in combat, can be set from 10% to 300%, separately for left/right and up/down. 1st Person Smooth Aim makes small movements of the stick or mouse move the crosshair finely and evenly: the original drops the vertical part of a slanted movement and lets the vertical speed grow with the square of the stick, so the crosshair jumps. Smooth aiming is off and the speeds are 100% by default, as in the original. The speeds are for controllers; for a mouse, use the game's own Mouse Sensitivity. That option also applies to controllers, and the two multiply. The original also turns by a fixed angle per frame when aiming in combat, more than twice as fast at 144 frames per second as at 60; the patch keeps controllers at the speed of 60. New in 0.15.0 |
+| Falling out of the level | Characters that climb walls, such as Buki and Nico, can sink into the ground when getting on or off a wall and then fall forever, with a black screen and only the minimap left. The patch puts a character that has sunk back on the ground when it gets off. If it still falls out of the level, it returns to where the climb ended or began. A fall out of the level without climbing goes back to the last firm ground. On by default; `FallRecovery=0` in `SudekiFix.ini` turns it off. Why characters sink in is not known yet, so this only repairs the result. New in 0.15.1 |
 | Field of view and camera distance | Adjustable for exploration and combat: field of view from 65° to 110° (originally 60°, vertical), distance from 0.75× to 2.5×. Takes effect at once |
 | Interface shape and size | The original stretches its 4:3 interface across wide screens. By default the patch keeps it at 4:3 and centred, while full-screen backgrounds and fades still fill the screen. Size can be 50% to 100%. Takes effect at once, and the stretched layout is still available |
 | Skip intro | Goes straight to the title screen without the Climax logo and the opening movie. On by default. The opening movie that plays from the title screen is not affected |
@@ -26,7 +30,7 @@ A modernization patch for the GOG version of *Sudeki* (the 2005 PC release). It 
 | In-game settings | Change the options and controls above from the game's own OPTIONS menu, see below |
 | Key remapping | In the OPTIONS menu, or as `pressed key=game key` under `[KeyMap]` in `SudekiFix.ini`. Keys can be swapped or disabled, and mouse buttons and keys can stand in for each other |
 | Shadow resolution | The original shadow maps are 512 and 1024. The default is raised to 4096 for finer edges; the original sizes can be restored on the settings page |
-| Brightness | 50% to 250%; the default of 100% is the original brightness. Higher values brighten dark places while black and white stay as they are, and the picture changes while you adjust it on the settings page. The Gamma setting of the original launcher only works in exclusive full screen mode; the patch makes it work in borderless and windowed mode too. New in 0.12.0 and not yet confirmed in actual play |
+| Brightness | 50% to 250%; the default of 100% is the original brightness. Higher values brighten dark places while black and white stay as they are, and the picture changes while you adjust it on the settings page. The Gamma setting of the original launcher only works in exclusive full screen mode; the patch makes it work in borderless and windowed mode too. New in 0.12.0 |
 | Icons in text | Button icons in dialogue and tutorials are drawn at the width the text asks for. The original uses the size of the image, which makes the triggers, D-pad and Back twice as large |
 | Controller | Can be connected after the game has started. Button icons follow the device used last: controller icons for the controller, keyboard icons for the keyboard. Screenshot and window-switching shortcuts and mouse clicks do not change the icons |
 | Alt+F4 | Opens the game's own "quit to Windows?" question. In menus, movies and loading screens, where the game does not have that screen, a Windows dialog asks instead |
@@ -44,6 +48,8 @@ SudekiFix\SudekiFix.ini
 SudekiFix\subtitles\
 SudekiFix\mods\
 ```
+
+When updating, the `SudekiFix\SudekiFix.ini` in the zip resets your settings to the defaults. To keep them, do not replace that file.
 
 Start the game as usual from GOG Galaxy or with `SUDEKI.exe`. Settings are in `SudekiFix\SudekiFix.ini`, and the log is `SudekiFix\SudekiFix.log` (or `%LOCALAPPDATA%\SudekiFix\` if the game folder cannot be written to).
 
@@ -79,11 +85,11 @@ Their source code is in [mods/](mods/) in this repository. Each mod is packaged 
 
 | Mod | What it does | SudekiFix needed | Download |
 |---|---|---|---|
-| [Combo Assist](mods/ComboAssist/README.en.md) | Slightly early combo presses still count, the button prompt matches the real timing, and attacks pressed just before a movement ends are not lost. Damage and moves are unchanged. Not yet confirmed in actual play | 0.10.1 or later | [ComboAssist 1.0](https://github.com/jyh9521/Sudeki-Fix/releases/tag/ComboAssist-v1.0) |
-| [Skill Aim](mods/SkillAim/README.en.md) | For skills that need a direction: the left stick only moves, the right stick turns the target area all the way round, and the skill waits for an attack button. Other skills are not affected. Both parts can be turned off separately. Not yet confirmed in actual play | 0.10.1 or later (not 0.14.0 or 0.14.1) | In testing, not released yet |
-| [Lock On](mods/LockOn/README.en.md) | In combat LT locks on to an enemy: melee characters (Tal, Buki, Kazel, Nico) keep facing it, the left stick circles it, the camera stays behind and the right stick picks another target; with Ailish, Alexine and Elco, in first person, the view follows the enemy while LT is held. Not yet fully confirmed in actual play | 0.10.1 or later | In testing, not released yet |
-| [Companion Skills](mods/CompanionSkills/README.en.md) | In combat the companions you do not control use skills they have learned, heal and give positive effects, at the usual SP cost and without slow motion or close-ups. Off, Conservative or Active. Not yet confirmed in actual play | 0.10.1 or later | In testing, not released yet |
-| [Walk Speed](mods/WalkSpeed/README.en.md) | Walking and running are faster outside of combat, adjustable from 100% to 200%, 150% by default. Combat keeps the original speed. Not yet confirmed in actual play | 0.10.1 or later | In testing, not released yet |
+| [Combo Assist](mods/ComboAssist/README.en.md) | Slightly early combo presses still count, the button prompt matches the real timing, and attacks pressed just before a movement ends are not lost. Damage and moves are unchanged | 0.10.1 or later | [ComboAssist 1.0](https://github.com/jyh9521/Sudeki-Fix/releases/tag/ComboAssist-v1.0) |
+| [Skill Aim](mods/SkillAim/README.en.md) | For skills that need a direction: the left stick only moves, the right stick turns the target area all the way round, and the skill waits for an attack button. Other skills are not affected. Both parts can be turned off separately | 0.10.1 or later (not 0.14.0 or 0.14.1) | [SkillAim 1.6](https://github.com/jyh9521/Sudeki-Fix/releases/tag/SkillAim-v1.6) |
+| [Lock On](mods/LockOn/README.en.md) | In combat LT locks on to an enemy: melee characters (Tal, Buki, Kazel, Nico) keep facing it, the left stick circles it, the camera stays behind and the right stick picks another target; with Ailish, Alexine and Elco, in first person, the view follows the enemy while LT is held | 0.10.1 or later | [LockOn 1.5](https://github.com/jyh9521/Sudeki-Fix/releases/tag/LockOn-v1.5) |
+| [Companion Skills](mods/CompanionSkills/README.en.md) | In combat the companions you do not control use skills they have learned, heal and give positive effects, at the usual SP cost and without slow motion or close-ups. Off, Conservative or Active | 0.10.1 or later | [CompanionSkills 1.3](https://github.com/jyh9521/Sudeki-Fix/releases/tag/CompanionSkills-v1.3) |
+| [Walk Speed](mods/WalkSpeed/README.en.md) | Walking and running are faster outside of combat, adjustable from 100% to 200%, 150% by default. Combat keeps the original speed | 0.10.1 or later | [WalkSpeed 1.0](https://github.com/jyh9521/Sudeki-Fix/releases/tag/WalkSpeed-v1.0) |
 
 These mods work for every character you can control, including Kazel, Alexine and Nico in the shadow world.
 
@@ -110,6 +116,12 @@ powershell -ExecutionPolicy Bypass -File tools/package-walk.ps1    # dist\WalkSp
 ```
 
 The offline tests do not start the game. Most take the path of `SUDEKI.exe`, for example `build\menu_test.exe "<game folder>\SUDEKI.exe"`. The full list is in the [Chinese README](README.md#构建).
+
+## Troubleshooting
+
+**The game stutters badly when a menu opens:** the graphics card is probably out of memory. The game creates another full-screen buffer for its menu, which grows with the resolution and the anti-aliasing level: about 253 MB at 4K with 8× anti-aliasing. Lower anti-aliasing to 4× or 2× (restart the game), then shadow resolution to 2048, leave supersampling off, and close other programs that use graphics memory.
+
+Rough use at 4K (estimates, not measured one by one): 8× anti-aliasing about 500 MB, 4× about half of that; 4096 shadows about 380 MB, 2048 about 100 MB.
 
 ## Compatibility
 

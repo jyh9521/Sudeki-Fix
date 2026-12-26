@@ -22,7 +22,7 @@
 
 ## 安装
 
-需要 GOG 英文版《Sudeki》和 SudekiFix 0.10.1 以上（测试版 0.14.0 和 0.14.1 除外，请先更新到 0.14.2）。把 `SkillAim-1.6.zip` 解压到游戏目录（与 `SUDEKI.exe` 同级）。
+需要 GOG 英文版《Sudeki》和 SudekiFix 0.10.1 以上（测试版 0.14.0 和 0.14.1 除外，请先更新到 0.14.2）。从[发布页](https://github.com/jyh9521/Sudeki-Fix/releases/tag/SkillAim-v1.6)下载 `SkillAim-1.6.zip`，解压到游戏目录（与 `SUDEKI.exe` 同级）。
 
 卸载：删除 `SudekiFix\mods\SkillAim` 文件夹。
 
@@ -43,6 +43,6 @@
 
 ## 状态
 
-1.6 让影子世界的 Kazel、Nico、Alexine 也能使用，以前只认 Tal、Buki、Ailish、Elco；1.5 让所有显示范围的技能都能自己找位置、按攻击键释放：加入以前漏掉的间歇泉冲击（Tal 4）和 Elco 5，恢复 1.4 去掉的圆形技能；1.4 把技能转向速度默认值由 100 改为 50；1.3 增加了技能转向速度设置（SudekiFix 本体的镜头和第一人称速度不影响技能转向）；1.2 修复了等待约 3 秒后技能范围消失的问题；1.1 修复了和连招辅助模组一起安装时整个模组不启用的问题。玩家录像确认右摇杆原地转向和技能范围持续显示有效。1.6 通过了离线检查（用游戏自己的代码验证），还没有经过游戏内验收，也还没有正式发布。遇到问题请到 [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) 反馈，并附上 `SudekiFix\SudekiFix.log`，里面 `skill aim` 开头的行写明模组是否启用，以及每次选方向时读到的摇杆和释放方式。
+1.6 让影子世界的 Kazel、Nico、Alexine 也能使用，以前只认 Tal、Buki、Ailish、Elco；1.5 让所有显示范围的技能都能自己找位置、按攻击键释放：加入以前漏掉的间歇泉冲击（Tal 4）和 Elco 5，恢复 1.4 去掉的圆形技能；1.4 把技能转向速度默认值由 100 改为 50；1.3 增加了技能转向速度设置（SudekiFix 本体的镜头和第一人称速度不影响技能转向）；1.2 修复了等待约 3 秒后技能范围消失的问题；1.1 修复了和连招辅助模组一起安装时整个模组不启用的问题。玩家录像确认右摇杆原地转向和技能范围持续显示有效。1.6 通过了离线检查（用游戏自己的代码验证），装着全部官方模组做过通关测试，可以通关；没有逐项核对每种情况。遇到问题请到 [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) 反馈，并附上 `SudekiFix\SudekiFix.log`，里面 `skill aim` 开头的行写明模组是否启用，以及每次选方向时读到的摇杆和释放方式。
 
 原理和依据见 [docs/SKILLAIM.md](../../docs/SKILLAIM.md)。

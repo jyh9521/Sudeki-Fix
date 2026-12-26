@@ -16,7 +16,7 @@
 
 ## 安装
 
-需要 GOG 英文版《Sudeki》和 SudekiFix 0.10.1 以上。把 `CompanionSkills-1.3.zip` 解压到游戏目录（与 `SUDEKI.exe` 同级）。可以与连招辅助、技能瞄准、锁定敌人、移动速度一起使用。
+需要 GOG 英文版《Sudeki》和 SudekiFix 0.10.1 以上。从[发布页](https://github.com/jyh9521/Sudeki-Fix/releases/tag/CompanionSkills-v1.3)下载 `CompanionSkills-1.3.zip`，解压到游戏目录（与 `SUDEKI.exe` 同级）。可以与连招辅助、技能瞄准、锁定敌人、移动速度一起使用。
 
 卸载：删除 `SudekiFix\mods\CompanionSkills` 文件夹。
 
@@ -44,7 +44,7 @@ OPTIONS → Sudeki-Fix Options → Mod Options 里的“队友使用技能”（
 
 ## 状态
 
-测试中，尚未发布。1.3 通过了离线检查，还没有经过游戏内验收。遇到问题请到 [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) 反馈，并附上 `SudekiFix\SudekiFix.log`：里面以 `companion skills` 开头的行写明模组是否启用，以及每次是谁、放了哪个技能、用了多少 SP。
+1.3 通过了离线检查，装着全部官方模组做过通关测试，可以通关；没有逐项核对每种情况。遇到问题请到 [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) 反馈，并附上 `SudekiFix\SudekiFix.log`：里面以 `companion skills` 开头的行写明模组是否启用，以及每次是谁、放了哪个技能、用了多少 SP。
 
 ## 更新记录
 

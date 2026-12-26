@@ -10,7 +10,7 @@
 
 ## 安装
 
-需要 GOG 英文版《Sudeki》和 SudekiFix 0.10.1 以上。把 `WalkSpeed-1.0.zip` 解压到游戏目录（与 `SUDEKI.exe` 同级）。
+需要 GOG 英文版《Sudeki》和 SudekiFix 0.10.1 以上。从[发布页](https://github.com/jyh9521/Sudeki-Fix/releases/tag/WalkSpeed-v1.0)下载 `WalkSpeed-1.0.zip`，解压到游戏目录（与 `SUDEKI.exe` 同级）。
 
 卸载：删除 `SudekiFix\mods\WalkSpeed` 文件夹。
 
@@ -20,6 +20,6 @@ OPTIONS → Sudeki-Fix Options → Mod Options 里的“非战斗移动速度”
 
 ## 状态
 
-1.0 通过了离线检查，还没有经过游戏内验收，也还没有正式发布。遇到问题请到 [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) 反馈，写明地点和速度设置，并附上 `SudekiFix\SudekiFix.log`。
+1.0 通过了离线检查，装着全部官方模组做过通关测试，可以通关；没有逐项核对每种情况。遇到问题请到 [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) 反馈，写明地点和速度设置，并附上 `SudekiFix\SudekiFix.log`。
 
 原理和依据见 [docs/WALKSPEED.md](../../docs/WALKSPEED.md)。

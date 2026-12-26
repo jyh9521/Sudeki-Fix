@@ -25,7 +25,7 @@
 
 ## 安装
 
-需要 GOG 英文版《Sudeki》和 SudekiFix 0.10.1 以上。把 `LockOn-1.5.zip` 解压到游戏目录（与 `SUDEKI.exe` 同级）。可以和连招辅助、技能瞄准、移动速度模组一起用。
+需要 GOG 英文版《Sudeki》和 SudekiFix 0.10.1 以上。从[发布页](https://github.com/jyh9521/Sudeki-Fix/releases/tag/LockOn-v1.5)下载 `LockOn-1.5.zip`，解压到游戏目录（与 `SUDEKI.exe` 同级）。可以和连招辅助、技能瞄准、移动速度模组一起用。
 
 卸载：删除 `SudekiFix\mods\LockOn` 文件夹。
 
@@ -48,6 +48,6 @@
 
 ## 状态
 
-测试中，尚未发布。近战锁定和准星已在游戏里能用。1.2 的第一人称锁定在游戏里完全不起作用，1.3 改正。1.4 修复了锁定时剑刃之舞只能原地转圈的问题。1.5 让影子世界的 Kazel 和 Nico 也能锁定，以前只认 Tal 和 Buki。1.5 通过了离线检查（用游戏自己的代码验证），还没有经过游戏内验收。遇到问题请到 [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) 反馈，并附上 `SudekiFix\SudekiFix.log`，里面 `lock on` 开头的行写明模组是否启用，以及每次锁定、锁不上、换目标和取消的原因。
+近战锁定和准星已在游戏里能用。1.2 的第一人称锁定在游戏里完全不起作用，1.3 改正。1.4 修复了锁定时剑刃之舞只能原地转圈的问题。1.5 让影子世界的 Kazel 和 Nico 也能锁定，以前只认 Tal 和 Buki。1.5 通过了离线检查（用游戏自己的代码验证），装着全部官方模组做过通关测试，可以通关；没有逐项核对每种情况。遇到问题请到 [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) 反馈，并附上 `SudekiFix\SudekiFix.log`，里面 `lock on` 开头的行写明模组是否启用，以及每次锁定、锁不上、换目标和取消的原因。
 
 原理和依据见 [docs/LOCKON.md](../../docs/LOCKON.md)。

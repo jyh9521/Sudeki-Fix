@@ -10,7 +10,7 @@ Walking and running are faster outside of combat. Combat keeps the original spee
 
 ## Installation
 
-Requires the English GOG version of Sudeki and SudekiFix 0.10.1 or later. Extract `WalkSpeed-1.0.zip` into the game folder, next to `SUDEKI.exe`.
+Requires the English GOG version of Sudeki and SudekiFix 0.10.1 or later. Download `WalkSpeed-1.0.zip` from the [release page](https://github.com/jyh9521/Sudeki-Fix/releases/tag/WalkSpeed-v1.0) and extract it into the game folder, next to `SUDEKI.exe`.
 
 To uninstall, delete the folder `SudekiFix\mods\WalkSpeed`.
 
@@ -20,6 +20,6 @@ Use "Walk Speed Out of Combat" under OPTIONS → Sudeki-Fix Options → Mod Opti
 
 ## Status
 
-Version 1.0 has passed offline tests. It has not been confirmed in actual play and has not been released yet. Please report problems under [Issues](https://github.com/jyh9521/Sudeki-Fix/issues), say where it happened and which speed was set, and attach `SudekiFix\SudekiFix.log`.
+Version 1.0 has passed offline tests. The game has been played to the end with all official mods installed; not every case has been checked one by one. Please report problems under [Issues](https://github.com/jyh9521/Sudeki-Fix/issues), say where it happened and which speed was set, and attach `SudekiFix\SudekiFix.log`.
 
 The technical background is in [docs/WALKSPEED.md](../../docs/WALKSPEED.md) (in Chinese).

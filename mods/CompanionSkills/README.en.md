@@ -16,7 +16,7 @@ The character you control never uses skills by itself. When you switch character
 
 ## Installation
 
-Requires the English GOG version of Sudeki and SudekiFix 0.10.1 or later. Extract `CompanionSkills-1.3.zip` into the game folder, next to `SUDEKI.exe`. It works together with Combo Assist, Skill Aim, Lock On and Walk Speed.
+Requires the English GOG version of Sudeki and SudekiFix 0.10.1 or later. Download `CompanionSkills-1.3.zip` from the [release page](https://github.com/jyh9521/Sudeki-Fix/releases/tag/CompanionSkills-v1.3) and extract it into the game folder, next to `SUDEKI.exe`. It works together with Combo Assist, Skill Aim, Lock On and Walk Speed.
 
 To uninstall, delete the folder `SudekiFix\mods\CompanionSkills`.
 
@@ -44,7 +44,7 @@ The mod is only about skills. How companions move, attack, block and dodge is un
 
 ## Status
 
-In testing, not released yet. Version 1.3 has passed offline tests, but has not been confirmed in actual play. Please report problems under [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) and attach `SudekiFix\SudekiFix.log`: its lines with `companion skills` say whether the mod is on, and who used which skill for how many SP.
+Version 1.3 has passed offline tests. The game has been played to the end with all official mods installed; not every case has been checked one by one. Please report problems under [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) and attach `SudekiFix\SudekiFix.log`: its lines with `companion skills` say whether the mod is on, and who used which skill for how many SP.
 
 ## Changes
 

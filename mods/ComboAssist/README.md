@@ -20,6 +20,6 @@
 
 ## 状态
 
-1.0 通过了离线检查（用游戏自己的连招代码验证），手感还没有经过游戏内验收。遇到问题请到 [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) 反馈，并附上 `SudekiFix\SudekiFix.log`。
+1.0 通过了离线检查（用游戏自己的连招代码验证），装着全部官方模组做过通关测试，可以通关；没有逐项核对每种情况。遇到问题请到 [Issues](https://github.com/jyh9521/Sudeki-Fix/issues) 反馈，并附上 `SudekiFix\SudekiFix.log`。
 
 原理和依据见 [docs/COMBOS.md](../../docs/COMBOS.md)。
